@@ -1,0 +1,18 @@
+{
+  "name": "supplier-screening",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Supplier Screening & Brand Intelligence Tool for Amazon US wholesale",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22.9"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "cheerio": "^1.2.0"
+  }
+}

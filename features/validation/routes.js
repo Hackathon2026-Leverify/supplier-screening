@@ -1,0 +1,27 @@
+import { randomUUID } from 'node:crypto';
+import { Bad, file, findDup, link, need, own, slug, text } from '../../shared/http.js';
+import { startJob } from '../../shared/jobs.js';
+import { keepEarlier } from '../../shared/research.js';
+import { companyKey, domainOf, parseBrandList } from '../../shared/text.js';
+import { evaluate, validationSummary, toMarkdown, CHECKS, STATUSES } from './report.js';
+import { validateSupplier, VALIDATE_STAGES } from './run.js';
+
+export function validationRoutes({ db, save }) {
+  return [
+  ['POST', '/api/validate', (_, b) => {
+    const input = { name: text(b.name, 120, 'Supplier name', true), url: link(b.url), brands: parseBrandList(b.brands || '', 6).brands, region: ['auto', 'US', 'UK', 'EU', 'Other'].includes(b.region) ? b.region : 'auto', notes: text(b.notes, 2000, 'Notes') };
+    const dup = findDup(db.validations, input.name, input.url); if (dup && !b.force) return { duplicate: validationSummary(evaluate(dup)) };
+    return { job: startJob('validate', input.name, domainOf(input.url) || companyKey(input.name), VALIDATE_STAGES, async job => {
+      const r = await validateSupplier(input, { useAi: b.useAi !== false }, job); job.live();
+      const cur = findDup(db.validations, input.name, input.url), v = { ...input, regionInput: input.region, ...r, checks: Object.fromEntries(Object.entries(r.checks).map(([k, c]) => [k, keepEarlier(c, cur?.checks?.[k])])), id: cur?.id || randomUUID().slice(0, 8), overrides: cur?.overrides || {}, ranAt: new Date().toISOString() };
+      db.validations[v.id] = v; await save(); const e = evaluate(v); return { id: v.id, verdict: e.verdict, verdictName: e.verdictName };
+    }) };
+  }],
+  ['GET', '/api/validations', () => Object.values(db.validations).map(v => validationSummary(evaluate(v))).sort((a, b) => b.ranAt.localeCompare(a.ranAt))],
+  ['GET', '/api/validations/:id', ({ id }) => evaluate(need(db.validations, id, 'Validation'))],
+  ['DELETE', '/api/validations/:id', async ({ id }) => { need(db.validations, id, 'Validation'); delete db.validations[id]; await save(); return { ok: true }; }],
+  ['POST', '/api/validations/:id/override', async ({ id }, b) => { const v = need(db.validations, id, 'Validation'); if (!CHECKS.some(c => c.id === b.check)) throw new Bad('Unknown check'); v.overrides ??= {}; if (b.status == null) delete v.overrides[b.check]; else { if (!own(STATUSES, b.status)) throw new Bad('Unknown status'); v.overrides[b.check] = { status: b.status, note: text(b.note, 500, 'Note'), at: new Date().toISOString() }; } await save(); return evaluate(v); }],
+  ['GET', '/api/validations/:id/export.md', ({ id }) => { const e = evaluate(need(db.validations, id, 'Validation')); return file(`validation-${slug(e.name)}.md`, 'text/markdown; charset=utf-8', toMarkdown(e)); }],
+  ['GET', '/api/validations/:id/export.json', ({ id }) => { const e = evaluate(need(db.validations, id, 'Validation')); return file(`validation-${slug(e.name)}.json`, 'application/json; charset=utf-8', JSON.stringify(e, null, 2)); }],
+  ];
+}
