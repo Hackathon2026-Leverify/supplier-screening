@@ -1,4 +1,6 @@
 // Shared by every feature: safe HTML templates, API calls, app state, dialogs
+import { ICONS } from './icons.js';
+
 // ---------- helpers: html`` escapes every value unless it is already html``
 export class Safe { constructor(s) { this.s = s; } toString() { return this.s; } }
 export const escq = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -14,7 +16,9 @@ export const src = (u, t = 'Source') => /^https?:\/\//i.test(u || '') ? html`<a 
 export const date = d => d ? new Date(d).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '';
 export const TONE = { go: 'good', conditional: 'warn', caution: 'warn', nogo: 'bad', ok: 'good', check: 'warn', no: 'bad', easy: 'good', difficult: 'bad', avoid: 'bad', strong: 'good', adequate: 'good', weak: 'warn', redflag: 'bad', unverified: 'none', pass: 'good', fail: 'bad', na: 'none' };
 export const tag = (t, tone = 'none') => html`<span class="tag ${tone}">${t}</span>`;
-export const avatar = n => { let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) % 360; return html`<span class="avatar" style="--h:${h}" aria-hidden="true">${n.split(/\s+/).slice(0, 2).map(w => [...w][0] || '').join('').toUpperCase()}</span>`; };
+export const icon = n => new Safe(`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ICONS.package}</svg>`);
+export const catTag = (c, tone = 'none') => html`<span class="tag ${tone}">${icon(c.icon)}${c.name}</span>`;
+export const avatar = n => html`<span class="avatar" aria-hidden="true">${n.split(/\s+/).slice(0, 2).map(w => [...w][0] || '').join('').toUpperCase()}</span>`;
 export const ring = (v, tone, max = 100, size = 58) => html`<span class="ring ${tone}" style="--p:${(v ?? 0) / max * 100};--s:${size}px">${v ?? '–'}</span>`;
 export const bar = (pct, tone) => html`<div class="bar ${tone}"><i style="width:${Math.min(100, Math.max(0, pct))}%"></i></div>`;
 export const scoreTone = s => s >= meta.settings.thresholds.brandOk ? 'good' : s >= meta.settings.thresholds.brandMin ? 'warn' : 'bad';

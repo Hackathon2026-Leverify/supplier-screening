@@ -37,16 +37,16 @@ export function dinoRunner(el) {
     raf = requestAnimationFrame(frame); const dt = Math.min(0.034, (t - last) / 1000 || 0); last = t;
     if (st.on) {
       st.d += dt * st.sp; st.sp += dt * 7; st.y = Math.max(0, st.y + st.v * dt); st.v = st.y > 0 ? st.v - 1900 * dt : 0;
-      st.gap -= dt; if (st.gap < 0) { const h = 26 + Math.random() * 26; st.ob.push({ x: 740, w: 15 + Math.random() * 20, h }); st.gap = 0.85 + Math.random() * 0.9; }
+      st.gap -= dt; if (st.gap < 0) { const h = 26 + Math.random() * 26; st.ob.push({ x: 740, w: 18 + Math.random() * 20, h, c: ['#1b6fb0', '#0b7a55', '#c4321f', '#d99a10'][Math.floor(Math.random() * 4)] }); st.gap = 0.85 + Math.random() * 0.9; }
       for (const o of st.ob) o.x -= st.sp * dt; st.ob = st.ob.filter(o => o.x > -50);
       if (st.ob.some(o => o.x < 92 && o.x + o.w > 62 && st.y < o.h - 5)) { st.on = false; st.over = true; const s = Math.floor(st.d / 12); if (s > best) { best = s; mem.set('dino', s); } }
     }
     ink = getComputedStyle(cv).color; x.clearRect(0, 0, 720, 260); x.fillStyle = ink; x.globalAlpha = .35; x.fillRect(0, G, 720, 2); for (let i = 0; i < 9; i++) x.fillRect(((i * 97 - st.d) % 873 + 873) % 873 - 40, G + 10 + (i % 3) * 8, 24, 2); x.globalAlpha = 1;
-    const y = G - st.y, run = st.on && st.y === 0 && Math.floor(st.d / 28) % 2; x.fillStyle = '#7a4df5';
+    const y = G - st.y, run = st.on && st.y === 0 && Math.floor(st.d / 28) % 2; x.fillStyle = '#f26a1b';
     x.fillRect(58, y - 34, 26, 22); x.fillRect(72, y - 50, 26, 19); x.fillRect(46, y - 30, 14, 9); x.fillRect(60, y - 12, 7, run ? 8 : 12); x.fillRect(74, y - 12, 7, run ? 12 : 8); x.fillStyle = '#fff'; x.fillRect(86, y - 46, 5, 5);
-    x.fillStyle = '#12a594'; for (const o of st.ob) { x.fillRect(o.x, G - o.h, o.w, o.h); x.fillRect(o.x - 6, G - o.h * .7, 6, 6); x.fillRect(o.x + o.w, G - o.h * .55, 6, 6); }
-    x.fillStyle = ink; x.font = '600 18px Figtree, sans-serif'; x.textAlign = 'right'; x.fillText(`${Math.floor(st.d / 12)}   best ${best}`, 700, 32);
-    if (!st.on) { x.textAlign = 'center'; x.font = '700 24px Bricolage, sans-serif'; x.fillText(st.over ? 'Ouch. Tap to run again' : 'Tap or press space to run', 360, 110); }
+    for (const o of st.ob) { x.fillStyle = o.c; x.fillRect(o.x, G - o.h, o.w, o.h); x.fillStyle = '#0003'; for (let i = 4; i < o.w - 2; i += 6) x.fillRect(o.x + i, G - o.h + 3, 2, o.h - 6); } // crates to jump
+    x.fillStyle = ink; x.font = '600 18px Archivo, sans-serif'; x.textAlign = 'right'; x.fillText(`${Math.floor(st.d / 12)}   best ${best}`, 700, 32);
+    if (!st.on) { x.textAlign = 'center'; x.font = '700 24px Archivo, sans-serif'; x.fillText(st.over ? 'Ouch. Tap to run again' : 'Tap or press space to run', 360, 110); }
   };
   const key = e => { if (!['Space', 'ArrowUp'].includes(e.code) || /^(INPUT|TEXTAREA|SELECT|BUTTON|A|SUMMARY)$/.test(e.target.tagName)) return; e.preventDefault(); jump(); }, tap = e => { e.preventDefault(); cv.focus({ preventScroll: true }); jump(); };
   document.addEventListener('keydown', key); cv.addEventListener('pointerdown', tap); reset(false); raf = requestAnimationFrame(frame);
@@ -56,6 +56,6 @@ export function dinoRunner(el) {
 export function confetti() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const c = document.getElementById('confetti'), x = c.getContext('2d'); c.width = innerWidth; c.height = innerHeight; c.style.display = 'block';
-  const C = ['#7a4df5', '#12b5a6', '#f0569b', '#ffbf47', '#4aa8ff'], P = Array.from({ length: 150 }, () => ({ x: innerWidth / 2 + (Math.random() - .5) * 260, y: innerHeight * .28, vx: (Math.random() - .5) * 900, vy: -Math.random() * 720 - 60, r: Math.random() * 6, s: 5 + Math.random() * 7, c: C[Math.floor(Math.random() * 5)] }));
+  const C = ['#1b6fb0', '#0b7a55', '#c4321f', '#f4b223', '#f26a1b'], P = Array.from({ length: 150 }, () => ({ x: innerWidth / 2 + (Math.random() - .5) * 260, y: innerHeight * .28, vx: (Math.random() - .5) * 900, vy: -Math.random() * 720 - 60, r: Math.random() * 6, s: 5 + Math.random() * 7, c: C[Math.floor(Math.random() * 5)] }));
   const t0 = performance.now(); let l = t0; const f = t => { const d = Math.min(.034, (t - l) / 1000); l = t; x.clearRect(0, 0, c.width, c.height); for (const p of P) { p.vy += 1050 * d; p.vx *= .985; p.x += p.vx * d; p.y += p.vy * d; p.r += d * 7; x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.fillStyle = p.c; x.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); x.restore(); } if (t - t0 < 2800) requestAnimationFrame(f); else c.style.display = 'none'; }; requestAnimationFrame(f);
 }
