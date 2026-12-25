@@ -1,7 +1,7 @@
 import { html, icon, $, dlg, TONE, tag, avatar, plural, suppliers, validations, wanted, go, ask } from '../core.js';
 
 // Quick search (Ctrl K) across suppliers, validations, wanted brands and pages
-const PAGES = [['screen', 'scan-search', 'Screen a supplier', 'Score a whole portfolio'], ['validate', 'shield-check', 'Validate a supplier', 'Run the 16 checks'], ['brands', 'tags', 'Add portfolio brands', 'Import your wanted list'], ['history', 'history', 'History and pipeline', 'Every screened supplier'], ['validations', 'clipboard-check', 'Validations', 'Every legitimacy report'], ['scoring', 'sliders', 'Scoring and credibility', 'Weights, backup and Groq']];
+const PAGES = [['screen', 'scan-search', 'Screen a supplier', 'Score a whole portfolio'], ['validate', 'shield-check', 'Validate a supplier', 'Run the 17 checks'], ['brands', 'tags', 'Add portfolio brands', 'Import your wanted list'], ['history', 'history', 'History and pipeline', 'Every screened supplier'], ['validations', 'clipboard-check', 'Validations', 'Every legitimacy report'], ['scoring', 'sliders', 'Scoring and credibility', 'Weights, backup and Groq']];
 const hit = (href, pic, title, sub, end = '') => html`<a href="${href}" data-act="close">${pic}<span>${title}<small>${sub}</small></span>${end}</a>`;
 function hits(q) {
   q = q.trim().toLowerCase(); const has = (...t) => t.join(' ').toLowerCase().includes(q), out = [];

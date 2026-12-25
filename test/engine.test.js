@@ -3,11 +3,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildReport, credibility, categoryVerdict, DEFAULT_SETTINGS as S } from '../features/screening/scoring.js';
 import { evaluate, toMarkdown, CHECKS } from '../features/validation/report.js';
-import { parseBrandList, brandKey, domainOf, normalizeUrl } from '../shared/text.js';
+import { parseBrandList, brandKey, domainOf, normalizeUrl, dropCounts } from '../shared/text.js';
 import { SEED_BRANDS } from '../shared/knowledge.js';
 import { isPrivateIp } from '../shared/net.js';
 import { findVat, classify } from '../features/screening/crawler.js';
-import { botted, combine, keepEarlier, isFullDealerList } from '../shared/research.js';
+import { carriedBrands, checkCarried, MAX_CARRIED } from '../features/validation/portfolio.js';
+import { botted, combine, combineCarried, keepEarlier, isFullDealerList } from '../shared/research.js';
 import { bestMove, winner } from '../public/games.js';
 
 const wanted = SEED_BRANDS.map(name => ({ name }));
@@ -80,7 +81,7 @@ test('unknown category is never waved through', () => { const r = rep('DE', ['No
 test('weights are tunable', () => { const s = structuredClone(S); s.brandWeights = { portfolio: 100, spec: 0, marketplace: 0, risk: 0 }; assert.equal(buildReport(sup('DE', ['Petzl']), wanted, s).brands[0].score, 100); });
 
 const V = (st, x = {}) => evaluate({ id: 'v', name: 'S', brands: ['Petzl'], region: 'US', ranAt: '', checks: Object.fromEntries(CHECKS.map(c => [c.id, { status: st[c.id] || st.all || 'unverified', evidence: 'e', url: 'https://x.com/a(b)' }])), ...x });
-test('16 checks in 4 phases', () => { assert.equal(CHECKS.length, 16); assert.deepEqual([...new Set(CHECKS.map(c => c.phase))], [1, 2, 3, 4]); });
+test('17 checks in 4 phases', () => { assert.equal(CHECKS.length, 17); assert.deepEqual([...new Set(CHECKS.map(c => c.phase))], [1, 2, 3, 4]); });
 test('validation verdict rules', () => {
   assert.equal(V({ all: 'pass' }).verdict, 'go'); assert.equal(V({}).verdict, 'caution');
   assert.equal(V({ all: 'pass', listed: 'fail', warnings: 'caution' }).verdict, 'nogo'); assert.equal(V({ all: 'pass', listed: 'fail' }).verdict, 'caution');
@@ -95,11 +96,25 @@ test('omission and warning must come from the same brand', () => {
 });
 test('overrides recompute the verdict and export carries all sections', () => {
   const e = V({ all: 'pass', domain: 'fail' }, { overrides: { domain: { status: 'pass', note: 'Known | firm' } } }); assert.equal(e.verdict, 'go');
-  const md = toMarkdown(e); for (const h of ['1. EXECUTIVE SUMMARY', '2. KEY RED FLAGS', '3. BRAND AUTHENTICITY', '4. REPUTATION SCORE', '5. FINAL VERDICT']) assert.ok(md.includes(h)); assert.ok(md.includes('Known \\| firm')); assert.equal((md.match(/^\| (?!Check)[^-]/gm) || []).length, 16);
+  const md = toMarkdown(e); for (const h of ['1. EXECUTIVE SUMMARY', '2. KEY RED FLAGS', '3. BRAND AUTHENTICITY', '4. REPUTATION SCORE', '5. FINAL VERDICT']) assert.ok(md.includes(h)); assert.ok(md.includes('Known \\| firm')); assert.equal((md.match(/^\| (?!Check)[^-]/gm) || []).length, 17);
 });
 test('re-run keeps earlier evidence only when a lookup was declined', () => {
   const old = { status: 'pass', evidence: 'A+' }; assert.equal(keepEarlier({ status: 'unverified', retry: true }, old), old); assert.equal(keepEarlier({ status: 'unverified' }, old).status, 'unverified'); assert.equal(keepEarlier({ status: 'fail' }, old).status, 'fail');
   const p = keepEarlier(combine([{ brand: 'A', status: 'unverified', evidence: '', retry: true }]), combine([{ brand: 'A', status: 'fail', evidence: 'x' }])); assert.equal(p.status, 'fail');
+});
+test('brands the supplier carries: which are checked and what the results mean', async () => {
+  const L = (name, x = {}) => ({ name, confidence: 'listed', ...x });
+  const l = carriedBrands([L('Zeta', { products: 50 }), L('Alpha', { products: 9 }), L('Petzl'), { name: 'Bose', confidence: 'mention' }], { scan: { brands: [L('Alpha', { authorized: 'claimed' })] }, pastedBrands: ['Pasted'] }, [{ name: 'Petzl' }]).map(b => b.name);
+  assert.deepEqual(l, ['Alpha', 'Petzl', 'Zeta', 'Pasted']); assert.deepEqual(carriedBrands([{ name: 'Bose', confidence: 'mention' }]).map(b => b.name), ['Bose']);
+  const job = { live() {}, detail() {} }, asked = [], ask = st => async brand => { asked.push(brand); return { listed: { brand, status: st[brand] || 'unverified', evidence: 'e', url: 'https://b.com' }, warnings: { status: 'caution', evidence: 'Brand warns' } }; };
+  const known = [{ listed: { brand: 'Petzl', status: 'pass', evidence: 'e', url: 'https://p.com' }, warnings: { status: 'pass' } }], go = (st, k = []) => checkCarried([L('Petzl'), L('A'), L('B')], k, 'S', 's.com', job, null, ask(st));
+  const r = await go({ A: 'fail' }, known); assert.deepEqual(asked, ['A', 'B']); assert.equal(r.status, 'caution'); assert.equal(r.perBrand.length, 3); assert.match(r.perBrand[1].evidence, /Brand warns/); assert.match(r.evidence, /Checked 3 of 3 brands.*confirmed by the brand: Petzl.*could read: A.*confirmed: B/);
+  assert.equal((await go({}, known)).status, 'pass'); assert.equal((await go({ A: 'fail', B: 'fail' })).status, 'caution'); assert.equal((await go({})).status, 'unverified'); assert.equal((await checkCarried([], [], 'S', '', job, null, ask({}))).status, 'unverified');
+  const viking = trade => checkCarried([L('Viking')], [], 'S', '', job, trade, async brand => ({ about: 'range cooker kitchen cookware oven. kitchen cookware',  listed: { brand, status: 'fail', evidence: 'e', url: 'https://vikingrange.com', guess: 'vikingrange.com' }, warnings: {} })); const wrong = await viking('sports'); assert.equal(wrong.status, 'unverified'); assert.equal((await viking(classify('kitchen cookware oven', 1).id)).perBrand[0].status, 'fail'); assert.match(wrong.perBrand[0].evidence, /another company/);
+  const names = l => dropCounts(l.map(name => ({ name }))).map(b => b.name); assert.deepEqual(names(['ADATA 16', 'AMD 95', 'G.SKILL 23', 'Dell 6', '3M']), ['ADATA', 'AMD', 'G.SKILL', 'Dell', '3M']); assert.deepEqual(names(['Triple 60', 'Joss', 'Viking', 'TAOM', 'Predator']), ['Triple 60', 'Joss', 'Viking', 'TAOM', 'Predator']);
+  asked.length = 0; await checkCarried(Array.from({ length: 40 }, (_, i) => L('N' + i)), [], 'S', '', job, null, ask({})); assert.equal(asked.length, MAX_CARRIED);
+  const kept = keepEarlier(combineCarried([{ brand: 'A', status: 'unverified', evidence: '', retry: true }], 5), combineCarried([{ brand: 'A', status: 'pass', evidence: 'x' }], 5)); assert.equal(kept.status, 'pass'); assert.match(kept.evidence, /1 of 5/);
+  assert.equal(V({ all: 'pass', portfolio: 'fail' }).verdict, 'caution');
 });
 test('dealer locators never count as proof that a supplier is not listed', () => {
   const p = { url: 'https://b.com/authorized-dealers', text: 'Our authorized dealers', ext: 30, map: false };

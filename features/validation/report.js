@@ -1,4 +1,4 @@
-// Option 3: the 16 checks, the decision rules and the five-part report. Pure functions.
+// Option 3: the checks, the decision rules and the five-part report. Pure functions.
 export const PHASES = { 1: 'Surface Reputation', 2: 'Business Legitimacy', 3: 'Brand Authorization', 4: 'Digital Footprint Analysis' };
 export const CHECKS = [
   { id: 'trustpilot', phase: 1, name: 'Trustpilot reviews' },
@@ -14,6 +14,7 @@ export const CHECKS = [
   { id: 'listed', phase: 3, name: 'Listed by the brand as authorized', critical: true },
   { id: 'loa', phase: 3, name: 'Letter of Authorization requirement', critical: true },
   { id: 'warnings', phase: 3, name: 'Unauthorized-seller warnings', critical: true },
+  { id: 'portfolio', phase: 3, name: 'Authorized for the brands it carries' },
   { id: 'domain', phase: 4, name: 'Domain age (Whois)' },
   { id: 'address', phase: 4, name: 'Physical address' },
   { id: 'revenue', phase: 4, name: 'Annual revenue and company size' },
@@ -32,7 +33,7 @@ const strip = s => String(s || '').replace(/[.\s]+$/, '');
 
 export function evaluate(v) {
   const checks = CHECKS.map(d => {
-    const a = STATUSES[v.checks?.[d.id]?.status] ? v.checks[d.id] : { status: 'unverified', evidence: 'No evidence collected' };
+    const a = STATUSES[v.checks?.[d.id]?.status] ? v.checks[d.id] : { status: 'unverified', evidence: d.id === 'portfolio' ? 'This validation was made before this check was added. Run it again to check the brands this supplier carries.' : 'No evidence collected' };
     const o = v.overrides?.[d.id];
     return { ...d, phaseName: PHASES[d.phase], status: o ? o.status : a.status, statusName: STATUSES[o ? o.status : a.status], evidence: o ? o.note || 'Set manually' : a.evidence, url: a.url || null, perBrand: a.perBrand || null, rating: o ? null : a.rating ?? null, overridden: !!o, auto: { status: a.status, evidence: a.evidence } };
   });
@@ -72,12 +73,12 @@ export function evaluate(v) {
     : verdict === 'go' ? `${v.name} passes the checks that protect the Amazon account and your funds.`
       : `Nothing disqualifies ${v.name}, but ${missing.length} of ${goNeeds.length} conditions for a GO ${missing.length === 1 ? 'is' : 'are'} not met. Hold payment until they are closed.`;
   const reasoning = [
-    `Of 16 checks, ${n('pass')} passed, ${n('caution')} need care, ${n('fail')} failed, ${n('unverified')} could not be verified and ${n('na')} did not apply.`,
+    `Of ${CHECKS.length} checks, ${n('pass')} passed, ${n('caution')} need care, ${n('fail')} failed, ${n('unverified')} could not be verified and ${n('na')} did not apply.`,
     ...(triggered.length ? triggered.map(r => `Deal-breaker: ${r.text}. ${r.why}`) : missing.map(m => `Still needed for GO: ${m.charAt(0).toLowerCase() + m.slice(1)}.`)),
     `Amazon compliance: ${auth.text}`,
     verdict === 'go' ? 'Fund security: start with a small order, pay by card or a protected method, and keep every invoice.' : verdict === 'nogo' ? 'Fund security: make no deposit, wire or prepayment.' : 'Fund security: no wire or prepayment yet. Use a card or escrow for any test order.',
   ];
-  return { id: v.id, name: v.name, url: v.url, brands: v.brands || [], region: v.region, notes: v.notes || '', ranAt: v.ranAt, method: v.method, verdict, verdictName, summary, redFlags, authenticity: { ...auth, listed: by.listed, loa: by.loa, warnings: by.warnings }, reputation, reasoning, goNeeds, open, checks, rules: RULES.map(r => ({ ...r, hit: hit[r.id] })), counts: { pass: n('pass'), caution: n('caution'), fail: n('fail'), unverified: n('unverified'), na: n('na') }, runNotes: v.runNotes || [] };
+  return { id: v.id, name: v.name, url: v.url, brands: v.brands || [], region: v.region, notes: v.notes || '', ranAt: v.ranAt, method: v.method, verdict, verdictName, summary, redFlags, authenticity: { ...auth, listed: by.listed, loa: by.loa, warnings: by.warnings, portfolio: by.portfolio }, reputation, reasoning, goNeeds, open, checks, rules: RULES.map(r => ({ ...r, hit: hit[r.id] })), counts: { pass: n('pass'), caution: n('caution'), fail: n('fail'), unverified: n('unverified'), na: n('na') }, runNotes: v.runNotes || [] };
 }
 
 export const validationSummary = e => ({ id: e.id, name: e.name, url: e.url, brands: e.brands, region: e.region, ranAt: e.ranAt, verdict: e.verdict, verdictName: e.verdictName, counts: e.counts, reputation: e.reputation.score, redFlags: e.redFlags.filter(f => f.breaker).map(f => f.title) });
@@ -88,9 +89,9 @@ export function toMarkdown(e) {
   const L = [`# Supplier validation: ${t(e.name)}`, '', `- Website: ${e.url || 'not given'}`, `- Brands: ${e.brands.map(t).join(', ') || 'none given'}`, `- Region: ${e.region}`, `- Run: ${e.ranAt}`, ...(e.notes ? [`- Notes: ${t(e.notes)}`] : []), '',
     '## 1. EXECUTIVE SUMMARY', '', `**${e.verdictName}**. ${t(e.summary)}.`, '', '## 2. KEY RED FLAGS', '',
     ...(e.redFlags.length ? e.redFlags.map(f => `- ${f.breaker ? '**Deal-breaker:** ' : ''}${t(f.title)}. ${t(f.detail)}`) : ['- None found']), '',
-    '## 3. BRAND AUTHENTICITY', '', `**${e.authenticity.title}.** ${t(e.authenticity.text)}.`, '', ...[e.authenticity.listed, e.authenticity.loa, e.authenticity.warnings].map(c => `- ${c.name}: ${c.statusName}. ${t(c.evidence)}${link(c.url)}`), '',
+    '## 3. BRAND AUTHENTICITY', '', `**${e.authenticity.title}.** ${t(e.authenticity.text)}.`, '', ...[e.authenticity.listed, e.authenticity.loa, e.authenticity.warnings, e.authenticity.portfolio].map(c => `- ${c.name}: ${c.statusName}. ${t(c.evidence)}${link(c.url)}`), '',
     '## 4. REPUTATION SCORE', '', e.reputation.score == null ? 'No review source could be verified.' : `**${e.reputation.score}/10** from ${e.reputation.sources} of ${e.reputation.of} sources.`, '', ...e.reputation.items.map(c => `- ${c.name}: ${c.statusName}. ${t(c.evidence)}${link(c.url)}`), '',
-    '## 5. FINAL VERDICT', '', ...e.reasoning.map(r => `- ${t(r)}`), '', '## All 16 checks', ''];
+    '## 5. FINAL VERDICT', '', ...e.reasoning.map(r => `- ${t(r)}`), '', `## All ${CHECKS.length} checks`, ''];
   for (const p of Object.keys(PHASES)) {
     L.push(`### Phase ${p}: ${PHASES[p]}`, '', '| Check | Result | Evidence | Source |', '|---|---|---|---|');
     for (const c of e.checks.filter(c => c.phase == p)) L.push(`| ${c.name} | ${c.statusName}${c.overridden ? ' (manual)' : ''} | ${t(c.evidence)} | ${c.url ? `[link](${c.url.replace(/[()|\s]/g, encodeURIComponent)})` : ''} |`);

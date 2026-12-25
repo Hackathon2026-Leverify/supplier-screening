@@ -14,8 +14,9 @@ before(async () => {
   process.env.NETLIFY_BLOBS_CONTEXT = Buffer.from(JSON.stringify({ edgeURL: at, uncachedEdgeURL: at, siteID: 'site', token: 't' })).toString('base64');
   Object.assign(process.env, { NODE_ENV: 'test', ADMIN_USER: 'Admin', ADMIN_PASSWORD: 'secret-pass' }); delete process.env.GROQ_API_KEY; delete process.env.SESSION_SECRET;
   realFetch = globalThis.fetch;
+  // It also spots changes by file time and size, so writes are kept 5 ms apart.
   // The local server checks and writes in two steps; production does it in one. Handling one storage request at a time gives the same guarantee.
-  let line = Promise.resolve(); const oneByOne = (u, o) => (line = line.catch(() => {}).then(async () => { const x = await realFetch(u, o), body = [204, 304].includes(x.status) ? null : await x.arrayBuffer(); return new Response(body, { status: x.status, headers: x.headers }); }));
+  let line = Promise.resolve(); const oneByOne = (u, o) => (line = line.catch(() => {}).then(async () => { const x = await realFetch(u, o); if (o?.method?.toUpperCase() === 'PUT') await new Promise(r => setTimeout(r, 5)); const body = [204, 304].includes(x.status) ? null : await x.arrayBuffer(); return new Response(body, { status: x.status, headers: x.headers }); }));
   globalThis.fetch = (u, o) => String(u).includes('/internal/run-job') ? (calls.push(JSON.parse(o.body)), Promise.resolve(new Response(null, { status: 202 }))) : oneByOne(u, o);
   N = await import('../shared/netlify.js'); app = await import('../shared/app.js');
 });

@@ -1,6 +1,7 @@
-// Option 3: collects evidence for the 16 checks. Add a new check here and in report.js (CHECKS).
+// Option 3: collects evidence for every check. Add a new check here and in report.js (CHECKS).
 import { crawl } from '../screening/crawler.js';
 import { researchChecks } from './ai.js';
+import { carriedBrands, checkCarried } from './portfolio.js';
 import * as R from '../../shared/research.js';
 import { aiState } from '../../shared/groq.js';
 import { regionOf } from '../../shared/knowledge.js';
@@ -8,10 +9,10 @@ import { domainOf } from '../../shared/text.js';
 import { whoIs } from '../../shared/identity.js';
 
 export const VALIDATE_STAGES = ['Phase 1: Surface reputation', 'Phase 2: Business legitimacy', 'Phase 3: Brand authorization', 'Phase 4: Digital footprint', 'Applying decision rules'];
-export async function validateSupplier(input, { useAi }, job) {
+export async function validateSupplier(input, { useAi, saved, wanted }, job) {
   const { name, url, brands } = input, domain = domainOf(url), runNotes = [];
   job.stage(0, 'Reading the supplier’s site');
-  const facts = url ? await crawl(url, { name, pageLimit: 12 }) : { identity: {}, signals: {}, pages: [] };
+  const facts = url ? await crawl(url, { name, wanted, pageLimit: 12 }) : { identity: {}, signals: {}, pages: [] };
   if (facts.unreachable) runNotes.push(facts.readIssue.replace(/ ?Paste the brand list.*$/, ''));
   const id = facts.identity, legal = id.legalName || name, who = whoIs({ name, url, identity: id, country: facts.country, title: facts._texts?.[0]?.title });
   const region = input.region !== 'auto' ? input.region : { US: 'US', UK: 'UK', EU: 'EU' }[regionOf(facts.country)] || 'Other';
@@ -34,6 +35,7 @@ export async function validateSupplier(input, { useAi }, job) {
 
   job.stage(2, brands.length ? `Reading the official ${brands.join(', ')} website${brands.length > 1 ? 's' : ''}` : ''); const per = await authRun;
   for (const k of ['listed', 'loa', 'warnings']) c[k] = R.combine(per.map(p => p[k]));
+  c.portfolio = await checkCarried(carriedBrands(facts.brands, saved, wanted), per, name, domain, job, facts.mainCategory);
 
   job.stage(3, 'Domain records, address, revenue');
   const [dom, addr, rev] = await Promise.all([R.domainAge(url), R.address(id.address), R.revenue(name, who)]);

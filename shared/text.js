@@ -81,3 +81,9 @@ export function parseBrandList(text, limit = 1000) {
   }
   return { brands: out, skipped };
 }
+
+/** Some sites print the product count after each brand ("ADATA 16"). When most names end that way it is a count, not part of the name ("Triple 60"). */
+export function dropCounts(brands) {
+  const re = /^(.*\p{L}.*?)\s+\d{1,5}$/u, n = brands.filter(b => re.test(b.name)).length;
+  return brands.length >= 5 && n >= brands.length * .6 ? brands.map(b => ({ ...b, name: re.exec(b.name)?.[1] || b.name })) : brands;
+}

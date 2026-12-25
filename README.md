@@ -79,7 +79,7 @@ Files you are most likely to edit:
 - `features/screening/import-rules.js`: tariffs, and which categories you only buy from US suppliers. Rates change often, so review this file regularly and update `RULES_CHECKED`.
 - `shared/knowledge.js`: categories, reference brands, regions.
 - `features/screening/scoring.js`: brand score, "can we take it" answer, verdict, credibility.
-- `features/validation/report.js` (the 16 checks and rules) and `features/validation/run.js` (how evidence is gathered).
+- `features/validation/report.js` (the 17 checks and rules), `features/validation/run.js` (how evidence is gathered) and `features/validation/portfolio.js` (which of the supplier's own brands are checked).
 
 `shared/` holds code used by more than one feature. `data/db.json` is your saved data. Back it up.
 

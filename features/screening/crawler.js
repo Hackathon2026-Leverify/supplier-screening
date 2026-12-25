@@ -2,7 +2,7 @@
 import * as cheerio from 'cheerio';
 import { get, getJson, robots, search } from '../../shared/net.js';
 import { CATEGORIES, KB_BRANDS, SEED_BRANDS, kbLookup, regionOf } from '../../shared/knowledge.js';
-import { brandKey, norm, clip, hasWord, domainOf, esc } from '../../shared/text.js';
+import { brandKey, norm, clip, hasWord, domainOf, esc, dropCounts } from '../../shared/text.js';
 
 const PAGE_LIMIT = 26, BUDGET = 60_000;
 const BRAND_PATH = /\/(?:shop-by-)?(?:brands?|our-brands|manufacturers?|vendors?|marken|marques?|hersteller|marche|marcas|merken|producers?)(?:[/?.\-_]|$)/i;
@@ -201,6 +201,7 @@ export async function crawl(startUrl, { pageLimit = PAGE_LIMIT, wanted = [], req
     }
     for (const o of d.ld) if (isType(o, /Product/i)) { const b = typeof o.brand === 'string' ? o.brand : o.brand?.name; if (b) put(b, { products: 1, confidence: 'listed', source: 'Product data', url: d.url, text: `${o.category || ''} ${o.name || ''}` }); }
   }
+  { const l = dropCounts([...found.values()]); found.clear(); for (const b of l) if (!found.has(brandKey(b.name))) found.set(brandKey(b.name), b); }
   // ---- Known, wanted and requested names mentioned in page text
   const known = [...KB_BRANDS.map(b => b.name), ...SEED_BRANDS, ...wanted.map(w => w.name), ...(requestedBrand ? [requestedBrand] : [])];
   const allText = docs.map(d => d.text + ' ' + d.$('img[alt]').map((_, i) => d.$(i).attr('alt')).get().join(' ')).join('\n');

@@ -5,7 +5,7 @@ import { gather } from '../../shared/evidence.js';
 import { clip, domainOf } from '../../shared/text.js';
 import { CHECKS } from './report.js';
 
-const BRAND = ['listed', 'loa', 'warnings'], OWN = ['vies', 'domain', 'botted', ...BRAND]; // decided by registries and code, not by reading
+const BRAND = ['listed', 'loa', 'warnings', 'portfolio'], OWN = ['vies', 'domain', 'botted', ...BRAND]; // decided by registries and code, not by reading
 export async function researchChecks(input, known, opt) {
   const open = CHECKS.filter(c => !OWN.includes(c.id) && known[c.id]?.status === 'unverified'); if (!open.length) return {};
   const { name, legalName, url } = input, domain = domainOf(url), ids = open.map(c => c.id);

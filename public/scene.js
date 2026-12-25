@@ -45,7 +45,7 @@ const CAPTION = {
 const TEXT = {
   sea: ['Know your supplier before you spend a dollar', 'Screen any portfolio against Amazon US wholesale criteria, and see which of your brands you can take.'],
   sky: ['Every brand you want, in one sky', 'Add the brands you work on. Each screened supplier is matched against them at once.'],
-  aurora: ['Make sure they are real before money moves', 'Sixteen checks on reputation, registration, brand authorization and digital footprint.'],
+  aurora: ['Make sure they are real before money moves', 'Seventeen checks on reputation, registration, brand authorization and digital footprint.'],
 };
 export const hero = (kind, items, name, q) => html`<section class="hero" data-scene="${kind}" style="${now()}">${scenery(kind)}<div class="pitch"><h1>${TEXT[kind][0]}</h1><p>${TEXT[kind][1]}</p></div>
   <div class="radar-box">${radar({ kind, items, name, q })}<p>${CAPTION[kind](items.length, items.filter(b => b.found).length)}${kind !== 'sky' && items.length > MAX ? ` Showing the first ${MAX}.` : ''}</p></div></section>`;

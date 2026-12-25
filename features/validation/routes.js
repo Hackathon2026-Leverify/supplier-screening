@@ -8,7 +8,7 @@ import { validateSupplier, VALIDATE_STAGES } from './run.js';
 /** One validation: run() gathers the evidence, commit() saves it. */
 export const validateJob = {
   stages: VALIDATE_STAGES,
-  run: (input, db, job) => validateSupplier(input, { useAi: input.useAi }, job),
+  run: (input, db, job) => validateSupplier(input, { useAi: input.useAi, saved: findDup(db.suppliers, input.name, input.url), wanted: db.wanted }, job),
   commit(db, { useAi, ...input }, r) {
     const cur = findDup(db.validations, input.name, input.url), v = { ...input, regionInput: input.region, ...r, checks: Object.fromEntries(Object.entries(r.checks).map(([k, c]) => [k, keepEarlier(c, cur?.checks?.[k])])), id: cur?.id || randomUUID().slice(0, 8), overrides: cur?.overrides || {}, ranAt: new Date().toISOString() };
     db.validations[v.id] = v; const e = evaluate(v); return { id: v.id, verdict: e.verdict, verdictName: e.verdictName };

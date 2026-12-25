@@ -195,7 +195,7 @@ async function brandSite(brand) {
   const k = norm(brand); if (siteCache.has(k)) return siteCache.get(k);
   const slug = k.replace(/ /g, ''), site = officialSite(brand), s = site ? { ok: true, results: [], link: `https://${site}/` } : await search(`${brand} official website authorized dealers where to buy`);
   const cands = s.results.map(r => domainOf(r.url)), own = site || cands.find(d => { const h = d.split('.')[0].replace(/-/g, ''); return h === slug || (h.includes(slug) && slug.length >= 4) || (slug.includes(h) && h.length >= 5); });
-  const out = { searchOk: s.ok, link: s.link, domain: own || null, pages: [] };
+  const out = { searchOk: s.ok, link: s.link, domain: own || null, pages: [], guess: !site && own && own.split('.')[0].replace(/-/g, '') !== slug ? own : null };
   let root = null;
   if (own) root = `https://www.${own}/`; else { const g = await get(`https://www.${slug}.com/`, { timeout: 9000 }); if (g.ok && norm(g.text.slice(0, 6000)).includes(k)) { out.domain = domainOf(g.url); root = g.url; } }
   if (root) {
@@ -220,7 +220,7 @@ export async function brandAuth(brand, name, domain) {
   const lp = b.pages.find(p => LOA.test(p.text)), wp = b.pages.find(p => WARN.test(p.text));
   const loa = lp ? res(listed.status === 'pass' ? 'pass' : 'caution', `${brand} refers to reseller authorization: “${quote(lp.text, LOA)}”`, lp.url) : res('unverified', `No LOA or reseller-agreement wording found on the ${brand} pages read. Ask the brand what it requires.`, b.pages[0].url);
   const warnings = wp ? res(listed.status === 'pass' ? 'pass' : 'caution', `${brand} warns: “${quote(wp.text, WARN)}”${listed.status === 'pass' ? '. The supplier is authorized, so this does not apply to it.' : ''}`, wp.url) : res(b.pages.length >= 4 ? 'pass' : 'unverified', `No unauthorized-seller warning on the ${b.pages.length} ${brand} page(s) that could be read${b.pages.length >= 4 ? '' : ', which is too few to rule one out'}`, b.pages[0].url);
-  return { listed: { brand, ...listed }, loa: { brand, ...loa }, warnings: { brand, ...warnings } };
+  return { listed: { brand, ...listed, ...(b.guess && { guess: b.guess }) }, loa: { brand, ...loa }, warnings: { brand, ...warnings }, about: b.pages.slice(0, 4).map(p => p.text.slice(0, 6000)).join(' ') };
 }
 const ORDER = ['fail', 'caution', 'unverified', 'pass'];
 export function combine(list) {
@@ -229,11 +229,19 @@ export function combine(list) {
   return res(w.status, list.map(x => list.length > 1 ? `${x.brand}: ${x.evidence}` : x.evidence).join(' · '), w.url, { perBrand: list });
 }
 
+/** Sums up the brands a supplier carries. One confirmed brand counts for it. Being left off a list is a warning, never a fail: these lists often cover one country or product line. */
+export function combineCarried(list, total) {
+  if (!list.length) return res('unverified', 'No brand list could be read from the supplier’s site. Screen this supplier with its brand list pasted in, then run this validation again.', null, { carried: 0 });
+  const of = s => list.filter(x => x.status === s), say = (l, t) => l.length ? ` ${t}: ${l.map(x => x.brand).join(', ')}.` : '', yes = of('pass'), no = of('fail'), named = of('caution');
+  const status = yes.length && !no.length ? 'pass' : yes.length || no.length || named.length ? 'caution' : 'unverified';
+  return res(status, `Checked ${list.length} of ${total} brand${total === 1 ? '' : 's'} it carries.${say(yes, 'Authorized, confirmed by the brand')}${say(no, 'Not on the dealer list we could read')}${say(named, 'Mentioned by the brand, but not as a dealer')}${say(of('unverified'), 'Could not be confirmed')}`, (yes[0] || no[0] || named[0] || list[0]).url, { perBrand: list, carried: total });
+}
+
 /** Keeps earlier evidence when a re-run could not repeat a lookup. */
 export function keepEarlier(now, before) {
   if (!before) return now;
   const per = now.perBrand?.map(n => { const o = (before.perBrand || []).find(b => b.brand === n.brand); return n.retry && o && !o.retry ? o : n; });
-  if (per) return combine(per);
+  if (per) return now.carried != null ? combineCarried(per, now.carried) : combine(per);
   return now.retry && !before.retry && before.status !== 'na' ? before : now;
 }
 
