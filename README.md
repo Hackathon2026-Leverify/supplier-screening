@@ -31,19 +31,21 @@ Then open http://localhost:4173. Needs Node 22.9 or newer. Run the tests with `n
 
 Data, run progress and sign-in limits are kept in Netlify Blobs, which needs no setup. Scans run in a background function for up to 15 minutes. Changing the password signs everyone out.
 
-Netlify gives every site its own Claude key and charges its use to your credits, so Claude research is off there. Set `USE_CLAUDE` to `1` to turn it on. To pay through your own Anthropic account instead, also set `ANTHROPIC_API_KEY`.
+For Groq research, also add `GROQ_API_KEY` in the same place, then deploy again.
 
 ## Two research modes
 
 **Public lookups (default, free).** Crawls the supplier's public pages (it follows robots.txt and never logs in) and checks domain records, VIES, Companies House, the global LEI register, SiteJabber, OpenStreetMap, brands' own websites and web search results.
 
-**Claude research (optional).** Adds sourced web research to each scan and validation. Add this to `.env`, then restart:
+**Groq research (optional).** Adds sourced web research to each scan and validation. Create a key at https://console.groq.com/keys, add it to `.env`, then restart:
 
 ```
-ANTHROPIC_API_KEY=your-key
+GROQ_API_KEY=your-key
 ```
 
-`ant auth login` also works (CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart). It uses Claude Opus 5.6, which needs 30-day data retention on your Anthropic organization, with server-side fallback on refusals. Runs are billed to your API account. Each can be switched off with the "Include Claude research" box.
+The app finds the pages with its own free search and sends Groq short numbered extracts, one small request per run (about 2,000 to 4,000 tokens). It uses `openai/gpt-oss-120b`; set `GROQ_MODEL` to use another model that supports strict structured outputs.
+
+Groq only fills gaps the public lookups left open. Every finding needs a quote that the app then looks for in the extract; without it the finding is dropped. Groq never decides brand authorization, Amazon presence or a brand's country. Public supplier details and page extracts are sent to Groq; your notes are not. When a usage limit is reached the run continues on public lookups and says so. Each run can switch it off with the "Include Groq research" box.
 
 ## What cannot be automated
 

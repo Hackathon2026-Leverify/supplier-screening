@@ -12,7 +12,7 @@ before(async () => {
   server = new BlobsServer({ directory: dir, token: 't', port: 0 });
   const { port } = await server.start(), at = `http://localhost:${port}`;
   process.env.NETLIFY_BLOBS_CONTEXT = Buffer.from(JSON.stringify({ edgeURL: at, uncachedEdgeURL: at, siteID: 'site', token: 't' })).toString('base64');
-  Object.assign(process.env, { NODE_ENV: 'test', ADMIN_USER: 'Admin', ADMIN_PASSWORD: 'secret-pass' }); delete process.env.USE_CLAUDE; delete process.env.SESSION_SECRET;
+  Object.assign(process.env, { NODE_ENV: 'test', ADMIN_USER: 'Admin', ADMIN_PASSWORD: 'secret-pass' }); delete process.env.GROQ_API_KEY; delete process.env.SESSION_SECRET;
   realFetch = globalThis.fetch;
   // The local server checks and writes in two steps; production does it in one. Handling one storage request at a time gives the same guarantee.
   let line = Promise.resolve(); const oneByOne = (u, o) => (line = line.catch(() => {}).then(async () => { const x = await realFetch(u, o), body = [204, 304].includes(x.status) ? null : await x.arrayBuffer(); return new Response(body, { status: x.status, headers: x.headers }); }));
@@ -72,6 +72,6 @@ test('backup restores exactly, and a damaged one changes nothing', async () => {
   assert.equal((await call('POST', '/api/restore', { ...b, suppliers: { x: { id: 'x' } } }, c)).status, 400);
   assert.deepEqual(JSON.parse((await call('GET', '/api/backup.json', null, c)).body), b);
 });
-test('Claude research stays off on Netlify unless it is asked for', async () => {
-  process.env.ANTHROPIC_API_KEY = 'set-by-netlify'; assert.equal((await N.ai.state()).ready, false); delete process.env.ANTHROPIC_API_KEY;
+test('research needs your own Groq key; a Claude key set by Netlify is never used', async () => {
+  process.env.ANTHROPIC_API_KEY = 'set-by-netlify'; assert.equal((await N.ai.state()).ready, false); assert.equal((await N.ai.state()).reason, 'No Groq API key found'); delete process.env.ANTHROPIC_API_KEY;
 });

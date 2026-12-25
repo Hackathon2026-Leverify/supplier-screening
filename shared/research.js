@@ -9,7 +9,7 @@ const q = encodeURIComponent;
 const res = (status, evidence, url, x = {}) => ({ status, evidence, url: url || null, ...x });
 const noSearch = link => res('unverified', 'The search engine declined automated lookups just now. Run again in a few minutes, or open the source link.', link, { retry: true });
 const sameCompany = (a, b) => { const x = companyKey(a), y = companyKey(b); return !!x && x === y; };
-const mentions = (text, name, domain) => { const t = norm(text), k = companyKey(name); return (k.length > 3 && ` ${t} `.includes(` ${k} `)) || (domain && text.toLowerCase().includes(domain)); };
+export const mentions = (text, name, domain) => { const t = norm(text), k = companyKey(name); return (k.length > 3 && ` ${t} `.includes(` ${k} `)) || (domain && text.toLowerCase().includes(domain)); };
 export const years = d => (Date.now() - new Date(d)) / 31557600e3;
 
 // ---------- Registries

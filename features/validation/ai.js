@@ -1,29 +1,29 @@
-import { research, str, obj, http, data } from '../../shared/claude.js';
-import { clip } from '../../shared/text.js';
+// Groq's part of a validation: tries to settle checks the public lookups left unverified.
+// Brand authorization is never decided here; only the brand's own website can do that (research.js, brandAuth).
+import { research, grounded, str, obj, cite, data } from '../../shared/groq.js';
+import { gather } from '../../shared/evidence.js';
+import { clip, domainOf } from '../../shared/text.js';
 import { CHECKS } from './report.js';
 
+const BRAND = ['listed', 'loa', 'warnings'], OWN = ['vies', 'domain', 'botted', ...BRAND]; // decided by registries and code, not by reading
 export async function researchChecks(input, known, opt) {
-  const ids = CHECKS.map(c => c.id);
-  const r = await research(`Validate this supplier for an Amazon US wholesale buyer. Return a result for each of the 16 checks.
-<supplier>${data(input)}</supplier>
-<already_found>${data(known)}</already_found>
-
-Checks: ${CHECKS.map(c => `${c.id} = ${c.name}`).join('; ')}.
-Rules:
-- pass = confirmed good. caution = mixed or partial. fail = confirmed bad. na = does not apply to this region (bbb and sos are US only; vies is EU only; register is Europe and UK).
-- Reviews: look for patterns of non-delivery, ghosting and wrong items. Discount five-star reviews with clustered dates or generic text and report that under botted.
-- sos: pass only if the entity is Active or in Good Standing. bbb: F is a fail.
-- listed, loa and warnings: work from each brand's official website and return one brand_results entry per brand and check. listed fails only when a complete published dealer list omits the supplier. warnings is caution when the brand warns about unauthorized sellers.
-- domain: under 1 year is a fail. address: a home or virtual mailbox (UPS Store, Regus) is a fail.
-- rating_out_of_5: the published star score for review sites, otherwise -1.`, {
-    name: 'submit_validation', description: 'Submit the finished validation. Call once, at the end.',
-    input_schema: obj({
-      checks: { type: 'array', items: obj({ id: { type: 'string', enum: ids }, status: { type: 'string', enum: ['pass', 'caution', 'fail', 'unverified', 'na'] }, evidence: str, source_url: str, rating_out_of_5: { type: 'number' } }) },
-      brand_results: { type: 'array', items: obj({ brand: str, check: { type: 'string', enum: ['listed', 'loa', 'warnings'] }, status: { type: 'string', enum: ['pass', 'caution', 'fail', 'unverified'] }, evidence: str, source_url: str }) },
-    }),
-  }, { maxSearches: 25, ...opt });
-  const clean = c => { const url = http(c.source_url), st = !url && ['pass', 'caution', 'fail'].includes(c.status) ? 'unverified' : c.status; return { status: st, evidence: clip(c.evidence, 360), url }; };
-  const checks = {};
-  for (const c of r.checks) checks[c.id] = { ...clean(c), ...(c.rating_out_of_5 > 0 && c.rating_out_of_5 <= 5 ? { rating: c.rating_out_of_5 * 2 } : {}) };
-  return { checks, brandResults: r.brand_results.map(b => ({ brand: b.brand, check: b.check, ...clean(b) })) };
+  const open = CHECKS.filter(c => !OWN.includes(c.id) && known[c.id]?.status === 'unverified'); if (!open.length) return {};
+  const { name, legalName, url } = input, domain = domainOf(url), ids = open.map(c => c.id);
+  opt.progress?.('Collecting pages for the open checks');
+  const sources = (await gather({ name, domain, live: () => opt.signal?.throwIfAborted(), queries: [`${domain || name} trustpilot reviews`, `${name} google reviews rating`, `${name} complaints never received order wrong item`, `${name} bbb.org business profile BBB rating`, `${legalName || name} company secretary of state business entity status`, `${name} dnb.com business directory company profile`, `${name} annual revenue employees company profile`] }));
+  if (!sources.length) return {};
+  const r = await research({ name: 'supplier_validation', sources, task: `Validate the supplier ${data({ name, legalName, url, address: input.address, phone: input.phone, region: input.region })}. Return one result for each of these checks: ${open.map(c => `${c.id} = ${c.name}`).join('; ')}.
+pass = confirmed good. caution = mixed. fail = confirmed bad.
+- complaints: fail only for a clear pattern of non-delivery, ghosting or wrong items by this company; one complaint is caution; no complaints found is unverified.
+- sos and register: pass only if the extract says the entity is active or in good standing. bbb: grade F is a fail; a profile without a grade is unverified.
+- trustpilot, google, sitejabber: rate only a score published on that same site; 3.8 or more of 5 is pass, under 2.5 is fail.
+- address: a home or virtual mailbox (UPS Store, Regus) is a fail; the same street address in an independent directory is a pass.`,
+    schema: obj({ checks: { type: 'array', items: obj({ id: { type: 'string', enum: ids }, status: { type: 'string', enum: ['pass', 'caution', 'fail', 'unverified'] }, evidence: str, rating_out_of_5: { type: 'number', description: 'Published star score, otherwise -1' }, ...cite }) } }) }, opt);
+  const site = { trustpilot: /trustpilot\./, sitejabber: /sitejabber\./, bbb: /bbb\.org/, dnb: /dnb\.com/ }, out = {};
+  for (const c of r.checks) {
+    const x = c.status !== 'unverified' && grounded(c, sources); if (!x || x.own || (site[c.id] && !site[c.id].test(x.url))) continue;
+    const star = c.rating_out_of_5, shown = star > 0 && star <= 5 && x.text.includes(String(star));
+    out[c.id] = { status: c.status, evidence: clip(`${c.evidence} (“${c.quote}”)`, 360), url: x.url, ...(shown && ['trustpilot', 'google', 'sitejabber'].includes(c.id) ? { rating: star * 2 } : {}) };
+  }
+  return out;
 }

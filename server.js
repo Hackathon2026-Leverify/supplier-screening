@@ -7,7 +7,7 @@ import { handleApi, RUNNERS } from './shared/app.js';
 import { createAuth } from './shared/auth.js';
 import { memoryJobs } from './shared/jobs.js';
 import { openStore } from './shared/store.js';
-import { detect, aiState } from './shared/claude.js';
+import { detect, aiState } from './shared/groq.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url)), PUB = path.join(ROOT, 'public');
 const PORT = +(process.env.PORT || 4173), HOST = process.env.HOST || '127.0.0.1';

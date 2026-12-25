@@ -7,7 +7,7 @@ import { Bad } from './http.js';
 import { execute, newJob, reporter } from './jobs.js';
 import { Conflict, fresh, withStore } from './store.js';
 import { RUNNERS } from './app.js';
-import { detect, aiState } from './claude.js';
+import { detect, aiState } from './groq.js';
 
 const blobs = name => getStore({ name, consistency: 'strong' });
 const read = (s, key) => s.getWithMetadata(key, { type: 'json' });
@@ -30,10 +30,9 @@ export const getAuth = () => authP ??= (async () => {
   return createAuth({ user, password, secret, attempts: { update: (c, fn) => change(tries, k(c), v => fn(v || { n: 0, until: 0 })), clear: c => tries.delete(k(c)) } });
 })().catch(e => { authP = null; throw e; });
 
-// Netlify adds its own Claude key to every site and charges it to your credits, so this stays off until you ask for it
 let aiP;
-const off = { ready: false, hosted: true, reason: 'Claude research is switched off. Set USE_CLAUDE to 1 in the Netlify project settings to turn it on' };
-export const ai = { detect: () => process.env.USE_CLAUDE === '1' ? (aiP = detect()) : off, state: async () => process.env.USE_CLAUDE === '1' ? (await (aiP ??= detect()), aiState()) : off };
+const hosted = s => s.ready ? s : { ...s, hosted: true };
+export const ai = { detect: async () => hosted(await (aiP = detect())), state: async () => { await (aiP ??= detect()); return hosted(aiState()); } };
 
 const HOUR = 3600e3, LIMIT = 16 * 60e3; // Netlify stops a background function after 15 minutes
 const view = ({ input, claimed, ...j }) => j.status === 'running' && Date.now() - j.startedAt > LIMIT ? { ...j, status: 'error', error: 'The run took too long and was stopped. Please try again.', finishedAt: j.startedAt + LIMIT } : j;

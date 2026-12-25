@@ -11,7 +11,7 @@ export function scoringView() {
   <section class="card stack"><h2>What to do in each band</h2><div class="tablewrap"><table><thead><tr><th>Score</th><th>Band</th><th>Action</th></tr></thead><tbody>${meta.bands.map((b, i) => html`<tr><td class="n">${Math.max(0, b.min)}${i ? ` to ${(meta.bands[i - 1].min - 0.1).toFixed(1)}` : '+'}</td><td>${tag(b.name, b.tone)}</td><td>${b.action}</td></tr>`)}</tbody></table></div></section>
   <section class="card stack"><h2>Backup and move your data</h2><p>A backup holds your wanted brands, screenings, validations, overrides and weights. Use it to copy everything from your computer to the online app.</p><div class="row"><a class="btn" href="/api/backup.json">Download backup</a></div>
     <form class="stack" data-form="restore"><label class="f">Restore from a backup<input type="file" name="file" accept=".json,application/json" required style="display:block;margin-top:8px"></label><label class="check"><input type="checkbox" required> Replace everything saved here with this backup</label><p class="err" role="alert" hidden></p><div><button class="btn">Restore backup</button></div></form></section>
-  <section class="card stack"><h2>Claude research</h2><p>${tag(meta.ai.ready ? 'Connected' : 'Not connected', meta.ai.ready ? 'good' : 'none')} ${meta.ai.ready ? 'Scans and validations can add sourced web research.' : meta.ai.reason + '. The app works without it, but more items stay unverified.'}</p>${!meta.ai.ready && !meta.ai.hosted && html`<p class="small mute">To connect, add your API key to a file named .env in the app folder as ANTHROPIC_API_KEY=…, then restart the app. Each run uses API credits.</p>`}<div><button class="btn sm" type="button" data-act="ai">Check connection</button></div></section>`;
+  <section class="card stack"><h2>Groq research</h2><p>${tag(meta.ai.ready ? 'Connected' : 'Not connected', meta.ai.ready ? 'good' : 'none')} ${meta.ai.ready ? 'Scans and validations can add sourced web research.' : meta.ai.reason + '. The app works without it, but more items stay unverified.'}</p>${!meta.ai.ready && html`<p class="small mute">To connect, create a key at <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">console.groq.com/keys</a>, then ${meta.ai.hosted ? 'add it in the Netlify project settings as GROQ_API_KEY and deploy again' : 'add it to the file named .env in the app folder as GROQ_API_KEY=… and restart the app'}. Never share the key.</p>`}<div><button class="btn sm" type="button" data-act="ai">Check connection</button></div></section>`;
 }
 
 export const submit = {
@@ -20,5 +20,5 @@ export const submit = {
 };
 export const actions = {
   reset: async () => { meta.settings = await api('/settings', 'POST', { reset: true }); await refresh(); await ui.render(); toast('Defaults restored'); },
-  ai: async () => { meta.ai = await api('/ai/recheck', 'POST', {}); ui.render(); toast(meta.ai.ready ? 'Claude is connected' : meta.ai.reason); },
+  ai: async () => { meta.ai = await api('/ai/recheck', 'POST', {}); ui.render(); toast(meta.ai.ready ? 'Groq is connected' : meta.ai.reason); },
 };

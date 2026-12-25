@@ -2,9 +2,9 @@
 import { crawl } from '../screening/crawler.js';
 import { researchChecks } from './ai.js';
 import * as R from '../../shared/research.js';
-import { aiState } from '../../shared/claude.js';
+import { aiState } from '../../shared/groq.js';
 import { regionOf } from '../../shared/knowledge.js';
-import { brandKey, domainOf } from '../../shared/text.js';
+import { domainOf } from '../../shared/text.js';
 
 export const VALIDATE_STAGES = ['Phase 1: Surface reputation', 'Phase 2: Business legitimacy', 'Phase 3: Brand authorization', 'Phase 4: Digital footprint', 'Applying decision rules'];
 export async function validateSupplier(input, { useAi }, job) {
@@ -40,15 +40,12 @@ export async function validateSupplier(input, { useAi }, job) {
 
   let method = 'public';
   if (useAi && aiState().ready) {
-    job.detail('Claude is cross-checking all 16 points');
+    job.detail('Groq is checking what is still open');
     try {
-      const known = Object.fromEntries(Object.entries(c).map(([k, x]) => [k, { status: x.status, evidence: x.evidence, url: x.url }]));
-      const r = await researchChecks({ name, url, brands, region, legalName: id.legalName, address: id.address, phone: id.phone, notes: input.notes }, known, { signal: job.signal, progress: job.detail });
-      const merge = (old, nw) => !nw || old?.hard || old?.status === 'na' || (nw.status === 'unverified' && old?.status !== 'unverified') ? old : nw;
-      for (const k of Object.keys(c)) if (!['listed', 'loa', 'warnings'].includes(k)) c[k] = merge(c[k], r.checks[k]);
-      for (const k of ['listed', 'loa', 'warnings']) c[k] = brands.length ? R.combine(per.map(p => { const n = r.brandResults.find(x => x.check === k && brandKey(x.brand) === brandKey(p[k].brand)); return merge(p[k], n && { ...n, brand: p[k].brand }); })) : c[k];
-      method = 'claude';
-    } catch (e) { job.live(); console.error('Claude research failed:', e.message); runNotes.push(`Claude research did not complete (${e.message}), so this run uses public lookups only`); }
+      const found = await researchChecks({ name, url, region, legalName: id.legalName, address: id.address, phone: id.phone }, c, { signal: job.signal, progress: job.detail });
+      for (const [k, x] of Object.entries(found)) if (c[k].status === 'unverified') c[k] = x; // fills gaps only
+      method = 'groq';
+    } catch (e) { job.live(); console.error('Groq research failed:', e.message); runNotes.push(`Groq research did not complete (${e.message}), so this run uses public lookups only`); }
   }
   job.stage(4);
   return { checks: c, region, method, runNotes };
