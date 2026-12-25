@@ -1,6 +1,7 @@
 // App shell: home page, routing and event wiring. Each feature lives in features/.
 import { html, icon, $, main, dlg, api, toast, jobs, meta, suppliers, validations, wanted, TONE, tag, avatar, bar, date, refresh, route, go, ui, draft, formData, setMeta, setJobs } from './core.js';
 import { centre, hero, now, radar, scenery } from './scene.js';
+import { world } from './world.js';
 import * as brands from './features/brands.js';
 import * as screening from './features/screening.js';
 import * as validation from './features/validation.js';
@@ -44,15 +45,15 @@ function home(tab) {
 // ---------- render
 async function render() {
   if (!meta) return showLogin(); // no session yet: show the sign-in form, not the pages
-  const my = ++seq, [page, id, tab] = route(); let out;
+  const my = ++seq, [page, id, tab] = route(); let out, place = { screen: 'sea', brands: 'sky', validate: 'aurora' }[page];
   try {
     if (panels[page]) out = home(page); else if (page === 'history') out = history.historyView(); else if (page === 'validations') out = validation.validationsView(); else if (page === 'scoring') out = scoring.scoringView();
     else if (page === 'supplier') out = screening.supplierView(await api('/suppliers/' + id), tab); else if (page === 'validation') out = validation.validationView(await api('/validations/' + id));
-    else if (page === 'waiting') { const j = jobs.find(x => x.id === id) || await api('/jobs/' + id); if (j.status !== 'running') { go(j.status === 'done' ? waiting.reportHash(j) : '#/screen'); return; } out = waiting.waitingView(j); } else { go('#/screen'); return; }
+    else if (page === 'waiting') { const j = jobs.find(x => x.id === id) || await api('/jobs/' + id); if (j.status !== 'running') { go(j.status === 'done' ? waiting.reportHash(j) : '#/screen'); return; } out = waiting.waitingView(j); place = j.type === 'scan' ? 'sea' : 'aurora'; } else { go('#/screen'); return; }
   } catch (e) { out = html`<div class="card empty"><h2>This page could not be opened</h2><p>${e.message}</p><a class="btn" href="#/history">Go to history</a></div>`; }
   if (my !== seq) return; waiting.endGame();
   // Entrance motion plays when you arrive at a page, not each time you switch a tab inside it
-  const key = page + (id || ''); document.body.classList.toggle('arrive', key !== shown && !(panels[page] && panels[shown])); shown = key; document.body.dataset.page = panels[page] ? 'home' : page; main.innerHTML = out;
+  const key = page + (id || ''); document.body.classList.toggle('arrive', key !== shown && !(panels[page] && panels[shown])); shown = key; document.body.dataset.page = panels[page] ? 'home' : page; main.innerHTML = out; world(place);
   const nav = (h, ic, n, on, c = '', count = 0) => html`<a class="nav ${c}" href="#/${h}" ${on.includes(page) ? 'aria-current=page' : ''}>${icon(ic)}<span>${n}</span>${count ? html`<b>${count}</b>` : ''}</a>`;
   $('#nav').innerHTML = html`<p class="navh">Start</p>${nav('screen', 'scan-search', 'Screen', ['screen', 'waiting'])}${nav('brands', 'tags', 'Brands', ['brands'], 'sub', wanted.length)}${nav('validate', 'shield-check', 'Validate', ['validate'], 'sub')}<p class="navh">Reports</p>${nav('history', 'history', 'History', ['history', 'supplier'], '', suppliers.length)}${nav('validations', 'clipboard-check', 'Validations', ['validations', 'validation'], '', validations.length)}<p class="navh">Set up</p>${nav('scoring', 'sliders', 'Scoring', ['scoring'])}<button class="nav out" type="button" data-act="logout">${icon('log-out')}<span>Sign out</span></button>`;
   const h = new Date().getHours(); $('#crumb').innerHTML = panels[page] ? html`Good ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'} <span>${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span>` : html`${{ history: 'History', supplier: 'Screening report', validations: 'Validations', validation: 'Validation report', scoring: 'Scoring', waiting: 'Waiting room' }[page]}`;
