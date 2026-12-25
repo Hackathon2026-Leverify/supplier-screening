@@ -1,9 +1,11 @@
 // Automatic ratings for the eight credibility parameters
 import { companiesHouse, domainAge, gleif, lei, vies, years, MAILBOX } from '../../shared/research.js';
 
+import { whoIs } from '../../shared/identity.js';
+
 export async function rateCredibility(facts, name, url) {
-  const id = facts.identity, legal = id.legalName || name;
-  const [dom, g, vat, ch] = await Promise.all([domainAge(url), gleif(legal), facts.country && facts.country !== 'US' && id.vat ? vies(id.vat) : null, facts.country === 'GB' ? companiesHouse(legal, id.companyNumber) : null]);
+  const id = facts.identity, legal = id.legalName || name, who = whoIs({ name, url, identity: id, country: facts.country, title: facts._texts?.[0]?.title });
+  const [dom, g, vat, ch] = await Promise.all([domainAge(url), gleif(legal, who), facts.country && facts.country !== 'US' && id.vat ? vies(id.vat) : null, facts.country === 'GB' ? companiesHouse(legal, id.companyNumber, { proven: !!id.legalName, places: who.places }) : null]);
   const out = {}, r = (rating, evidence, u) => ({ rating, evidence, url: u || null });
   if (dom.date) facts.domainCreated = dom.date;
   const reg = [ch, vat, g && lei(g)].filter(Boolean), pass = reg.find(x => x.status === 'pass'), fail = reg.find(x => x.status === 'fail'), contact = [id.address && 'address', id.phone && 'phone', id.email && 'email'].filter(Boolean);

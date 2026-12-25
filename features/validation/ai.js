@@ -10,7 +10,7 @@ export async function researchChecks(input, known, opt) {
   const open = CHECKS.filter(c => !OWN.includes(c.id) && known[c.id]?.status === 'unverified'); if (!open.length) return {};
   const { name, legalName, url } = input, domain = domainOf(url), ids = open.map(c => c.id);
   opt.progress?.('Collecting pages for the open checks');
-  const sources = (await gather({ name, domain, live: () => opt.signal?.throwIfAborted(), queries: [`${domain || name} trustpilot reviews`, `${name} google reviews rating`, `${name} complaints never received order wrong item`, `${name} bbb.org business profile BBB rating`, `${legalName || name} company secretary of state business entity status`, `${name} dnb.com business directory company profile`, `${name} annual revenue employees company profile`] }));
+  const sources = (await gather({ who: input.who, domain, live: () => opt.signal?.throwIfAborted(), queries: [`${domain || name} trustpilot reviews`, `${name} google reviews rating`, `${name} complaints never received order wrong item`, `${name} bbb.org business profile BBB rating`, `${legalName || name} company secretary of state business entity status`, `${name} dnb.com business directory company profile`, `${name} annual revenue employees company profile`] }));
   if (!sources.length) return {};
   const r = await research({ name: 'supplier_validation', sources, task: `Validate the supplier ${data({ name, legalName, url, address: input.address, phone: input.phone, region: input.region })}. Return one result for each of these checks: ${open.map(c => `${c.id} = ${c.name}`).join('; ')}.
 pass = confirmed good. caution = mixed. fail = confirmed bad.

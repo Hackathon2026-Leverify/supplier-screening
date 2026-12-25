@@ -45,7 +45,9 @@ GROQ_API_KEY=your-key
 
 The app finds the pages with its own free search and sends Groq short numbered extracts, one small request per run (about 2,000 to 4,000 tokens). It uses `openai/gpt-oss-120b`; set `GROQ_MODEL` to use another model that supports strict structured outputs.
 
-Groq only fills gaps the public lookups left open. Every finding needs a quote that the app then looks for in the extract; without it the finding is dropped. Groq never decides brand authorization, Amazon presence or a brand's country. Public supplier details and page extracts are sent to Groq; your notes are not. When a usage limit is reached the run continues on public lookups and says so. Each run can switch it off with the "Include Groq research" box.
+Groq only fills gaps the public lookups left open. Every finding needs a quote that the app then looks for in the extract; without it the finding is dropped. Groq never removes a brand or decides brand authorization, Amazon presence or a brand's country. Public supplier details and page extracts are sent to Groq; your notes are not. When a usage limit is reached the run continues on public lookups and says so. Each run can switch it off with the "Include Groq research" box.
+
+**Same company only.** A search result counts only when it shows the supplier's website, phone number, or full name with its town or postcode (`shared/identity.js`). A listing with just a similar name stays Unverified, with its link.
 
 ## What cannot be automated
 

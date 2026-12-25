@@ -3,11 +3,13 @@
 import * as cheerio from 'cheerio';
 import { officialSite } from './knowledge.js';
 import { get, getJson, search } from './net.js';
+import { belongs, pick } from './identity.js';
 import { clip, companyKey, domainOf, norm, hasWord } from './text.js';
 
 const q = encodeURIComponent;
 const res = (status, evidence, url, x = {}) => ({ status, evidence, url: url || null, ...x });
 const noSearch = link => res('unverified', 'The search engine declined automated lookups just now. Run again in a few minutes, or open the source link.', link, { retry: true });
+const other = (what, hit, link) => res('unverified', `Search shows a ${what} under a similar name (${clip(hit.title, 80)}), but nothing proves it is this supplier. Open it and compare the address and website.`, hit.url || link);
 const sameCompany = (a, b) => { const x = companyKey(a), y = companyKey(b); return !!x && x === y; };
 export const mentions = (text, name, domain) => { const t = norm(text), k = companyKey(name); return (k.length > 3 && ` ${t} `.includes(` ${k} `)) || (domain && text.toLowerCase().includes(domain)); };
 export const years = d => (Date.now() - new Date(d)) / 31557600e3;
@@ -36,7 +38,8 @@ export async function vies(vat) {
     : res('fail', `${vat.prefix}${vat.number}, shown on the supplier’s site, is not a valid VAT number in VIES`, link, { hard: true });
 }
 
-export async function companiesHouse(name, number) {
+/** proven: the name is the legal name shown on the supplier's own site. */
+export async function companiesHouse(name, number, { proven = true, places = [] } = {}) {
   const base = 'https://find-and-update.company-information.service.gov.uk', link = `${base}/search/companies?q=${q(number || name)}`;
   let path = number ? `/company/${number.toUpperCase().padStart(8, '0')}` : null;
   if (!path) {
@@ -49,24 +52,30 @@ export async function companiesHouse(name, number) {
   const $ = cheerio.load(r.text), title = clip($('.company-header .heading-xlarge, h1').first().text(), 80), st = clip($('#company-status').text(), 60), inc = clip($('#company-creation-date').text(), 30);
   if (!st) return res('unverified', 'The company record shows no status', base + path);
   if (number && !mentions(title, name, '') && !companyKey(title).split(' ').some(w => w.length > 3 && companyKey(name).includes(w))) return res('caution', `Number ${number} on the site belongs to ${title} (${st}). Confirm how it relates to the supplier.`, base + path, { hard: true });
+  if (!number && !proven && !places.some(p => ` ${norm($('body').text())} `.includes(` ${p} `))) return res('unverified', `${title} (${st}) has the same name, but the supplier's site does not confirm that it is this company. Ask for its company number.`, base + path);
   return /^active$/i.test(st) ? res('pass', `${title} is Active${inc ? `, incorporated ${inc}` : ''}`, base + path, { hard: true })
     : res(/dissolved|liquidation|closed|removed/i.test(st) ? 'fail' : 'caution', `${title} status: ${st}`, base + path, { hard: true });
 }
 
-export async function gleif(name) {
+/** An exact name in the wrong country, or a trade name without a matching town, is treated as another company. */
+export async function gleif(name, who) {
   const j = await getJson(`https://api.gleif.org/api/v1/lei-records?filter%5Bentity.legalName%5D=${q(name)}&page%5Bsize%5D=20`, { timeout: 12000 });
-  const m = j?.data?.find(d => sameCompany(d.attributes.entity.legalName.name, name)); if (!m) return null;
+  const m = j?.data?.find(({ attributes: { entity: e } }) => {
+    if (!sameCompany(e.legalName.name, name)) return false; if (!who) return true;
+    if (who.country && e.legalAddress?.country !== who.country) return false;
+    return (who.country && who.legalName && sameCompany(who.legalName, name)) || who.places.some(p => ` ${norm(JSON.stringify([e.legalAddress, e.headquartersAddress]))} `.includes(` ${p} `));
+  }); if (!m) return null;
   const e = m.attributes.entity;
   return { name: e.legalName.name, status: e.status, country: e.legalAddress?.country, jurisdiction: e.jurisdiction, address: [e.headquartersAddress?.addressLines?.[0], e.headquartersAddress?.city].filter(Boolean).join(', '), url: `https://search.gleif.org/#/record/${m.id}` };
 }
 export const lei = g => g.status === 'ACTIVE' ? res('pass', `${g.name} is an active legal entity (${g.jurisdiction}) in the global LEI register`, g.url, { hard: true }) : res(g.status === 'INACTIVE' ? 'fail' : 'unverified', `${g.name} is ${String(g.status).toLowerCase()} in the global LEI register`, g.url, { hard: true });
 
-export async function usFiling(name, g) {
+export async function usFiling(name, g, who) {
   const nass = 'https://www.nass.org/business-services/corporate-registration';
   if (g && g.country === 'US') return lei(g);
   const s = await search(`${name} company secretary of state business entity status`); if (!s.ok) return noSearch(nass);
   for (const r of s.results) {
-    const t = `${r.title}. ${r.snippet}`; if (!/opencorporates|bizapedia|corporationwiki|\.gov|sos\.|sunbiz|bizprofile/i.test(r.url) || !mentions(t, name)) continue;
+    const t = `${r.title}. ${r.snippet}`; if (!/opencorporates|bizapedia|corporationwiki|\.gov|sos\.|sunbiz|bizprofile/i.test(r.url) || belongs(r, who) !== 'yes') continue;
     if (/\b(dissolved|inactive|revoked|forfeited|withdrawn|suspended|delinquent)\b/i.test(t)) return res('caution', `A filing directory mentions an inactive record, which may be an older or different entity: “${clip(r.snippet, 150)}”`, r.url);
     if (/status[^.]{0,30}\bactive\b|\bactive\b[^.]{0,30}(company|corporation|status|llc)|good standing/i.test(t)) return res('caution', `A filing directory shows it as active: “${clip(r.snippet, 150)}”. Confirm on the state site.`, r.url);
   }
@@ -79,10 +88,10 @@ function ratingIn(t) {
   const v = m && parseFloat(m[1].replace(',', '.')); return v >= 0 && v <= 5 ? v : null;
 }
 const starStatus = v => v >= 3.8 ? 'pass' : v >= 2.5 ? 'caution' : 'fail';
-export async function trustpilot(name, domain) {
+export async function trustpilot(name, domain, who) {
   const link = domain ? `https://www.trustpilot.com/review/${domain}` : `https://www.trustpilot.com/search?query=${q(name)}`;
   const s = await search(`${domain || name} trustpilot reviews`); if (!s.ok) return noSearch(link);
-  const hits = s.results.filter(r => /trustpilot\.com\/review\//.test(r.url) && (domain ? r.url.toLowerCase().includes(domain) : mentions(r.title, name)));
+  const hits = s.results.filter(r => /trustpilot\.com\/review\//.test(r.url) && (domain ? r.url.toLowerCase().includes(domain) : belongs(r, who) === 'yes'));
   if (!hits.length) return res('unverified', 'No Trustpilot page found in search', link);
   const v = hits.map(h => ratingIn(`${h.title}. ${h.snippet}`)).find(x => x != null);
   return v == null ? res('unverified', 'A Trustpilot page exists, but its rating is not visible in search. Open it to read the score.', link) : res(starStatus(v), `Search shows a rating of ${v}/5 on Trustpilot`, link, { rating: v * 2 });
@@ -99,22 +108,22 @@ export async function sitejabber(name, domain) {
   if (!v || !n) return { check: res('unverified', 'The SiteJabber page has no reviews yet', link), reviews };
   return { check: n < 5 ? res('caution', `${v}/5 from only ${n} review(s), too few to rely on`, link, { rating: v * 2 }) : res(starStatus(v), `${v}/5 from ${n} reviews`, link, { rating: v * 2 }), reviews };
 }
-export async function googleReviews(name, address) {
+export async function googleReviews(name, address, who) {
   const link = `https://www.google.com/maps/search/${q(`${name} ${address || ''}`.trim())}`;
   const s = await search(`${name} google reviews rating`); if (!s.ok) return noSearch(link);
-  const hit = s.results.find(r => /google\.|birdeye|yelp/.test(r.url) && mentions(r.title, name) && ratingIn(r.snippet) != null);
+  const hit = s.results.find(r => /google\.|birdeye|yelp/.test(r.url) && belongs(r, who) === 'yes' && ratingIn(r.snippet) != null);
   if (!hit) return res('unverified', 'Google does not allow automated reading of its reviews. Open the map link and enter what you see.', link);
   const v = ratingIn(hit.snippet); return res(v >= 3.8 ? 'pass' : 'caution', `${domainOf(hit.url)} shows ${v}/5: “${clip(hit.snippet, 130)}”`, hit.url, { rating: v * 2 });
 }
 const BAD = [[/never (?:received|arrived|delivered|shipped|came)|(?:not|didn.?t|did not|haven.?t) (?:received?|delivered?|arrived?)|non[- ]?delivery/i, 'non-delivery'], [/no (?:response|reply|answer)|ignor(?:ed|ing) (?:my|our|all)|ghost(?:ed|ing)|stopped (?:responding|replying)|won.?t (?:respond|reply)/i, 'ghosting'], [/wrong (?:items?|products?)\b|(?:sent|received|shipped|delivered|got)(?: me| us)?(?: the| an?)? (?:wrong|incorrect)|incorrect items?|counterfeit|\bfakes?\b/i, 'wrong or fake items'], [/\bscam(?:med|mers?)?\b|fraud|stole my money/i, 'scam reports']];
-export async function complaints(name, domain, reviews) {
+export async function complaints(name, domain, reviews, who) {
   const link = `https://duckduckgo.com/?q=${q(`"${name}" complaints never received scam wrong item`)}`, hits = [];
   // Reviews on the supplier's own review page are first-hand; search snippets only support them
   const low = reviews.filter(r => r.stars && r.stars <= 2);
   for (const r of low) for (const [re, k] of BAD) if (re.test(r.text)) { hits.push({ k, text: r.text, first: true }); break; }
   const s = await search(`${name} complaints never received order wrong item`);
-  let url = null;
-  for (const r of s.results) { const t = `${r.title}. ${r.snippet}`; if (!mentions(t, name, domain) || domainOf(r.url) === domain || /\bis\b.{0,40}\b(legit|scam)\b.*\?|scam ?adviser|not a scam|avoid scams/i.test(t)) continue; const b = BAD.find(([re]) => re.test(t)); if (b) { hits.push({ k: b[1], text: r.snippet }); url ??= r.url; } }
+  let url = null, unsure = null;
+  for (const r of s.results) { const t = `${r.title}. ${r.snippet}`; if (!mentions(t, name, domain) || domainOf(r.url) === domain || /\bis\b.{0,40}\b(legit|scam)\b.*\?|scam ?adviser|not a scam|avoid scams/i.test(t)) continue; const b = BAD.find(([re]) => re.test(t)); if (!b) continue; if (belongs(r, who) !== 'yes') { unsure ??= r; continue; } hits.push({ k: b[1], text: r.snippet }); url ??= r.url; }
   const first = hits.filter(h => h.first).length, kinds = [...new Set(hits.map(h => h.k))].join(', ');
   const src = first ? `https://www.sitejabber.com/reviews/${domain}` : url || link;
   if (hits.length) {
@@ -122,6 +131,7 @@ export async function complaints(name, domain, reviews) {
     return res(bad ? 'fail' : 'caution', `${[first && `${first} of ${reviews.length} recent reviews`, hits.length > first && `${hits.length - first} search result(s)`].filter(Boolean).join(' and ')} mention ${kinds}. Example: “${clip(hits[0].text, 140)}”`, src);
   }
   if (!s.ok && !reviews.length) return noSearch(link);
+  if (unsure) return res('unverified', `A possible complaint about a business with a similar name was found. Open it to see whether it is this supplier: “${clip(unsure.snippet, 140)}”`, unsure.url);
   return reviews.length >= 5 ? res('pass', `No such pattern in ${reviews.length} recent reviews or in search`, link) : res('unverified', 'No complaint pattern found, but there are too few public reviews to call it clean', link);
 }
 export function botted(reviews, domain) {
@@ -134,23 +144,25 @@ export function botted(reviews, domain) {
   if (!five.length) return res('pass', `None of the ${reviews.length} recent reviews has five stars, so there is nothing to discount`, link);
   return sus ? res('caution', `${five.length} five-star reviews look unreliable: ${cluster} in one month, ${generic} with generic text. Ignore them.`, link) : res('pass', `${five.length} five-star reviews of ${reviews.length} show no date clustering or generic wording`, link);
 }
-export async function bbb(name, domain) {
+export async function bbb(name, who) {
   const link = `https://www.bbb.org/search?find_country=USA&find_text=${q(name)}`;
   const s = await search(`${name} bbb.org business profile BBB rating`); if (!s.ok) return noSearch(link);
-  const hit = s.results.find(r => /bbb\.org\/.+\/profile/.test(r.url) && mentions(r.title, name)); if (!hit) return res('unverified', 'No matching BBB profile found in search', link);
+  const { hit, sure } = pick(s.results.filter(r => /bbb\.org\/.+\/profile/.test(r.url)), who); if (!hit) return res('unverified', 'No matching BBB profile found in search', link);
+  if (!sure) return other('BBB profile', hit, link);
   const t = `${hit.title}. ${hit.snippet}`, g = /(?:rating|rated|grade)[^A-Za-z]{0,6}(?:of |is |: ?)?(?:an? )?([A-D][+-]?|F)(?![A-Za-z])/.exec(t)?.[1], acc = /not (?:a )?BBB accredited/i.test(t) ? 'not accredited' : /BBB accredited since/i.test(t) ? 'accredited' : '';
   if (!g) return res('unverified', `BBB profile exists${acc ? ` (${acc})` : ''}, but its rating is not visible in search. Open it to read the grade.`, hit.url);
   return res(g === 'F' ? 'fail' : /^[AB]/.test(g) ? 'pass' : 'caution', `BBB rating ${g}${acc ? `, ${acc}` : ''}`, hit.url, { rating: { A: 9.5, B: 7.5, C: 5, D: 3, F: 0 }[g[0]] });
 }
-export async function dnb(name) {
+export async function dnb(name, who) {
   const link = `https://www.dnb.com/business-directory/company-search.html?term=${q(name)}`;
   const s = await search(`${name} dnb.com business directory company profile`); if (!s.ok) return noSearch(link);
-  const hit = s.results.find(r => /dnb\.com\/business-directory\/company-profiles/.test(r.url) && mentions(r.title, name));
+  const { hit, sure } = pick(s.results.filter(r => /dnb\.com\/business-directory\/company-profiles\.\w/.test(r.url)), who);
+  if (hit && !sure) return other('D&B profile', hit, link);
   return hit ? res('pass', `D&B profile found. Paydex is a paid report, so order it before giving or taking credit.`, hit.url) : res('unverified', 'No D&B profile found in search. Ask the supplier for its D-U-N-S number.', link);
 }
-export async function revenue(name) {
+export async function revenue(name, who) {
   const s = await search(`${name} annual revenue employees company profile`); if (!s.ok) return noSearch(s.link);
-  for (const r of s.results) { const t = `${r.title}. ${r.snippet}`; if (!mentions(t, name)) continue; const m = /[$€£]\s?\d[\d.,]*\s?(?:million|billion|[MBK]\b)/i.exec(t), near = m && /revenue|sales|turnover/i.test(t); if (near) { const big = /million|billion|[MB]$/i.test(m[0]); return res(big ? 'pass' : 'caution', `${domainOf(r.url)} estimates revenue at ${m[0]}. Third-party estimates are approximate.`, r.url); } }
+  for (const r of s.results) { const t = `${r.title}. ${r.snippet}`; if (belongs(r, who) !== 'yes') continue; const m = /[$€£]\s?\d[\d.,]*\s?(?:million|billion|[MBK]\b)/i.exec(t), near = m && /revenue|sales|turnover/i.test(t); if (near) { const big = /million|billion|[MB]$/i.test(m[0]); return res(big ? 'pass' : 'caution', `${domainOf(r.url)} estimates revenue at ${m[0]}. Third-party estimates are approximate.`, r.url); } }
   return res('unverified', 'No public revenue estimate found', s.link);
 }
 export const MAILBOX = /\bPMB\b|UPS Store|virtual office|Regus|mail ?box/i;

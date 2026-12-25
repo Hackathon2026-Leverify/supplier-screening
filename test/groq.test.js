@@ -43,12 +43,12 @@ test('cancelling stops a wait at once', async () => {
 });
 // Everything except Groq is offline here: searches fail, and the supplier's own pages are given
 const offline = answer => { process.env.GROQ_API_KEY = 'k'; globalThis.fetch = async (u, o) => String(u).includes('api.groq.com') ? (sent.push(JSON.parse(o.body)), json(answer)) : new Response('', { status: 503 }); };
-test('screening keeps quoted findings, wanted brands and real brand names only', async () => {
+test('screening keeps quoted findings, every listed brand, and real brand names only', async () => {
   const cr = (parameter, rating, quote) => ({ parameter, rating, evidence: 'e', source: 1, quote });
-  offline({ brands: [{ name: 'Zorbix', is_brand: false, category: 'other' }, { name: 'Quuxo', is_brand: false, category: 'other' }], more_brands: ['Blenko', 'Notthere'], credibility: [cr('catalogue', 'strong', 'prices shown for all items'), cr('commercial', 'weak', 'prices shown for all items'), cr('history', 'strong', 'trading since 1950')] });
+  offline({ brands: [{ name: 'Zorbix', category: 'other' }, { name: 'Quuxo', category: 'other' }], more_brands: ['Blenko', 'Notthere'], credibility: [cr('catalogue', 'strong', 'prices shown for all items'), cr('commercial', 'weak', 'prices shown for all items'), cr('history', 'strong', 'trading since 1950')] });
   const facts = { brands: ['Zorbix', 'Quuxo'].map(name => ({ name, confidence: 'listed' })), _texts: [{ url: 'https://s.com/about', text: 'We sell Blenko glass, prices shown for all items.' }] };
   const cred = await enrichScan(facts, { name: 'Shopco', url: 'https://s.com', wantedNames: ['Zorbix'] }, {});
-  assert.deepEqual(facts.brands.map(b => b.name), ['Zorbix', 'Blenko']); assert.deepEqual(Object.keys(cred), ['catalogue']);
+  assert.deepEqual(facts.brands.map(b => b.name), ['Zorbix', 'Quuxo', 'Blenko']); assert.deepEqual(Object.keys(cred), ['catalogue']);
 });
 test('validation does not ask Groq when nothing is open or nothing was found', async () => {
   offline({ checks: [] }); const all = status => Object.fromEntries(CHECKS.map(c => [c.id, { status }]));
