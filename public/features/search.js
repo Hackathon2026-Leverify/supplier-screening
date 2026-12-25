@@ -13,9 +13,9 @@ function hits(q) {
   for (const [h, i, t, p] of PAGES.filter(x => has(x[2], x[3]))) out.push(hit('#/' + h, html`<span class="tile">${icon(i)}</span>`, t, p));
   return out.length ? out.slice(0, 14) : html`<p class="mute">Nothing matches “${q}”. You have ${plural(suppliers.length, 'screened supplier')} and ${plural(wanted.length, 'wanted brand')}.</p>`;
 }
-export const open = () => { ask('find', html`<form data-form="find" role="search"><input data-in="find" type="search" aria-label="Search suppliers, brands and pages" placeholder="Search suppliers, brands and pages" autocomplete="off" style="margin:0"></form><div class="hits" id="hits">${hits('')}</div>`); $('input', dlg).focus(); };
+export const open = (q = '') => { ask('find', html`<form data-form="find" role="search"><input data-in="find" type="search" aria-label="Search suppliers, brands and pages" placeholder="Search suppliers, brands and pages" autocomplete="off" value="${q}" style="margin:0"></form><div class="hits" id="hits">${hits(q)}</div>`); $('input', dlg).focus(); };
 export const input = { find: v => { $('#hits').innerHTML = html`${hits(v)}`; } };
 export const submit = { find: async () => { const a = $('#hits a'); if (a) { dlg.close(); go(a.getAttribute('href')); } } };
-export const actions = { find: open };
+export const actions = { find: () => open(), star: d => open(d.name) };
 // Arrow keys move between the box and the results
 dlg.addEventListener('keydown', e => { if (dlg.dataset.kind !== 'find' || !['ArrowDown', 'ArrowUp'].includes(e.key)) return; e.preventDefault(); const l = [$('input', dlg), ...dlg.querySelectorAll('#hits a')], i = l.indexOf(document.activeElement); l[(i + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length].focus(); });

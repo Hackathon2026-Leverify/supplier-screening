@@ -1,6 +1,6 @@
 // App shell: home page, routing and event wiring. Each feature lives in features/.
 import { html, icon, $, main, dlg, api, toast, jobs, meta, suppliers, validations, wanted, TONE, tag, avatar, bar, date, refresh, route, go, ui, draft, formData, setMeta, setJobs } from './core.js';
-import { centre, radar } from './scene.js';
+import { centre, hero, now, radar, scenery } from './scene.js';
 import * as brands from './features/brands.js';
 import * as screening from './features/screening.js';
 import * as validation from './features/validation.js';
@@ -16,17 +16,22 @@ submit.login = async f => { await api('/login', 'POST', formData(f)); location.r
 // Shown until the server confirms a session. Signing in reloads the page.
 function showLogin() {
   document.body.dataset.page = 'login'; $('#nav').innerHTML = ''; $('#banner').innerHTML = '';
-  main.innerHTML = html`<section class="card login"><div class="hero">${radar()}<h2>Know your supplier before you spend a dollar</h2></div><form class="stack" data-form="login"><h1>Sign in</h1><p class="mute">Enter the username and password for this app.</p><label class="f">Username<input name="username" autocomplete="username" required></label><label class="f">Password<input name="password" type="password" autocomplete="current-password" required></label><p class="err" role="alert" hidden></p><button class="btn main">Sign in</button></form></section>`;
+  main.innerHTML = html`<section class="card login"><div class="hero" data-scene="sea" style="${now()}">${scenery('sea')}${radar()}<h2>Know your supplier before you spend a dollar</h2></div><form class="stack" data-form="login"><h1>Sign in</h1><p class="mute">Enter the username and password for this app.</p><label class="f">Username<input name="username" autocomplete="username" required></label><label class="f">Password<input name="password" type="password" autocomplete="current-password" required></label><p class="err" role="alert" hidden></p><button class="btn main">Sign in</button></form></section>`;
 }
 let seq = 0, shown = '';
+// What each tab's radar shows
+const scenes = {
+  screen: () => ['sea', [...suppliers].sort((a, b) => (b.score ?? -1) - (a.score ?? -1)), draft.screen.name],
+  brands: () => { const carried = new Set(suppliers.flatMap(s => s.brandNames.map(b => b.toLowerCase()))); return ['sky', wanted.map(w => ({ name: w.name, found: carried.has(w.name.toLowerCase()) })).sort((a, b) => b.found - a.found), '', brands.query()]; },
+  validate: () => ['aurora', [...validations].sort((a, b) => (b.counts.pass || 0) - (a.counts.pass || 0)), draft.validate.name],
+};
 
 function home(tab) {
   const n = v => suppliers.filter(s => s.verdict === v).length, rated = suppliers.filter(s => s.credibility.evaluated), avg = rated.length ? (rated.reduce((a, s) => a + s.credibility.score, 0) / rated.length).toFixed(1) : '–';
   const stat = (k, ic, v, t, f) => html`<button class="stat" type="button" data-act="stat" data-v="${f}"><span class="tile ${k}">${icon(ic)}</span><span><b data-count>${v}</b><span>${t}</span></span></button>`;
   const opt = (id, ic, k, t, p) => html`<a class="option" href="#/${id}" ${tab === id ? 'aria-current=page' : ''}><span class="tile ${k}">${icon(ic)}</span><span><h3>${t}</h3><p>${p}</p></span></a>`;
   const recent = [...suppliers].sort((a, b) => b.scannedAt.localeCompare(a.scannedAt)).slice(0, 4), stages = Object.entries(meta.stages);
-  return html`<section class="hero"><div class="pitch"><h1>Know your supplier before you spend a dollar</h1><p>Screen any portfolio against Amazon US wholesale criteria, and check that the company behind it is real.</p></div>
-  <div class="radar-box">${radar(suppliers, draft.screen.name)}<p>${suppliers.length ? 'Your suppliers. The best scores sit closest to the centre.' : 'Your first supplier will appear here.'}</p></div></section>
+  return html`${hero(...scenes[tab]())}
   <section class="stats" aria-label="Totals">${stat('', 'package', suppliers.length, 'Suppliers screened', '')}${stat('k-green', 'circle-check', n('go'), 'Go', 'go')}${stat('k-amber', 'alert', n('conditional'), 'Conditional', 'conditional')}${stat('k-red', 'ban', n('nogo'), 'No-Go', 'nogo')}${stat('k-violet', 'gauge', avg, 'Average credibility /10', 'cred')}</section>
   <div class="desk"><section class="options" aria-label="Main options">${opt('screen', 'scan-search', '', 'Screen supplier', 'Score a whole portfolio')}${opt('brands', 'tags', 'k-violet', 'Add portfolio brands', 'Import your wanted list')}${opt('validate', 'shield-check', 'k-green', 'Validate supplier', 'Check it is legitimate')}</section>
   <div class="desk-body">${panels[tab]()}</div></div>
@@ -71,7 +76,7 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.in === 'brandQ') { brands.input.brandQ(t.value); const p = t.selectionStart; render().then(() => { const n = $('[data-in=brandQ]'); n.focus(); n.setSelectionRange(p, p); }); }
   else if (t.dataset.in === 'find') search.input.find(t.value); else if (t.dataset.hist) history.input.hist(t.dataset.hist, t.value); else if (t.dataset.vhist) validation.input.vhist(t.dataset.vhist, t.value);
-  else { const f = t.closest('form[data-form=screen],form[data-form=validate]'); if (f) draft[f.dataset.form] = { ...formData(f), useAi: f.useAi?.checked }; if (t.name === 'name' && $('#me')) { $('#me').innerHTML = centre(t.value); $('#me').classList.toggle('typed', !!t.value.trim()); } }
+  else { const f = t.closest('form[data-form=screen],form[data-form=validate]'); if (f) draft[f.dataset.form] = { ...formData(f), useAi: f.useAi?.checked }; if (t.name === 'name' && $('#me')) { $('#me').innerHTML = centre(t.value, $('#me').dataset.kind); $('#me').classList.toggle('typed', !!t.value.trim()); } }
 });
 document.addEventListener('change', async e => { const id = e.target.dataset.stage; if (!id) return; try { await api(`/suppliers/${id}/stage`, 'POST', { stage: e.target.value }); await refresh(); if (route()[0] === 'history') render(); toast('Pipeline stage updated'); } catch (x) { toast(x.message); } });
 for (const ev of ['dragover', 'dragleave', 'drop']) document.addEventListener(ev, e => { const d = e.target.closest?.('.drop'); if (!d) return; e.preventDefault(); d.classList.toggle('over', ev === 'dragover'); if (ev === 'drop' && e.dataTransfer.files.length) $('#file').files = e.dataTransfer.files; });
