@@ -9,7 +9,7 @@ const ID = /^[\w-]{1,64}$/, isObj = o => !!o && typeof o === 'object' && !Array.
 export function readBackup(b) {
   if (!isObj(b) || !Array.isArray(b.wanted) || !isObj(b.suppliers) || !isObj(b.validations) || !isObj(b.settings)) throw new Bad('That is not a backup file from this app');
   const db = fresh();
-  db.wanted = b.wanted.filter(w => typeof w?.name === 'string' && w.name.trim()).slice(0, 5000).map(w => ({ name: w.name.slice(0, 200), source: String(w.source || 'Backup').slice(0, 80) }));
+  db.wanted = b.wanted.filter(w => typeof w?.name === 'string' && w.name.trim()).slice(0, 5000).map(w => ({ name: w.name.slice(0, 200), source: String(w.source || 'Backup').slice(0, 80), ...(typeof w.addedAt === 'string' && !Number.isNaN(Date.parse(w.addedAt)) && { addedAt: w.addedAt }) }));
   for (const g of Object.keys(DEFAULT_SETTINGS)) for (const k of Object.keys(DEFAULT_SETTINGS[g])) { const n = b.settings[g]?.[k]; if (typeof n === 'number' && n >= 0 && n <= 100) db.settings[g][k] = n; }
   // Build every report once: a damaged record must fail here, not later on a page
   try {
