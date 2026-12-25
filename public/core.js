@@ -19,7 +19,8 @@ export const TONE = { go: 'good', conditional: 'warn', caution: 'warn', nogo: 'b
 export const tag = (t, tone = 'none') => html`<span class="tag ${tone}">${t}</span>`;
 export const icon = n => new Safe(`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ICONS.package}</svg>`);
 export const catTag = (c, tone = 'none') => html`<span class="tag ${tone}">${icon(c.icon)}${c.name}</span>`;
-export const avatar = n => html`<span class="avatar" aria-hidden="true">${n.split(/\s+/).slice(0, 2).map(w => [...w][0] || '').join('').toUpperCase()}</span>`;
+export const initials = n => { const w = String(n).trim().split(/\s+/); return (w.length > 1 ? [...w[0]][0] + [...w[1]][0] : [...w[0]].slice(0, 2).join('')).toUpperCase(); };
+export const avatar = n => html`<span class="avatar a${[...n].reduce((a, c) => a + c.codePointAt(0), 0) % 6}" aria-hidden="true">${initials(n)}</span>`;
 export const ring = (v, tone, max = 100, size = 58) => html`<span class="ring ${tone}" style="--p:${(v ?? 0) / max * 100};--s:${size}px">${v ?? '–'}</span>`;
 export const bar = (pct, tone) => html`<div class="bar ${tone}"><i style="width:${Math.min(100, Math.max(0, pct))}%"></i></div>`;
 export const scoreTone = s => s >= meta.settings.thresholds.brandOk ? 'good' : s >= meta.settings.thresholds.brandMin ? 'warn' : 'bad';

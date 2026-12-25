@@ -49,6 +49,8 @@ Groq only fills gaps the public lookups left open. Every finding needs a quote t
 
 **Same company only.** A search result counts only when it shows the supplier's website, phone number, or full name with its town or postcode (`shared/identity.js`). A listing with just a similar name stays Unverified, with its link.
 
+**Quick search.** Press Ctrl K to jump to any supplier, validation, wanted brand or page.
+
 ## What cannot be automated
 
 These come back as **Unverified** with a link. Look them up, then use "Change result" to record what you found; it is kept on every re-run.

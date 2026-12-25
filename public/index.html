@@ -4,18 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Supplier Screening & Brand Intelligence</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect y='5' width='32' height='22' rx='3' fill='%23f26a1b'/%3E%3Cpath d='M7 10v12M13 10v12M19 10v12M25 10v12' stroke='%230c2a3a' stroke-width='2.5'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23e2520a'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='16' cy='16' r='9'/%3E%3Cpath d='M16 16l6-6'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preload" href="fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
 <script src="theme.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<div id="banner" aria-live="polite"></div>
-<header class="top"><a class="brand" href="#/screen"><span class="mark" aria-hidden="true"></span><span>Supplier Screening</span></a>
-<nav id="nav" aria-label="Main"></nav>
+<aside class="side"><a class="brand" href="#/screen"><span class="mark" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="m12 12 6.4-6.4"/></svg></span><span>Supplier Screening<small>Brand intelligence</small></span></a>
+<nav id="nav" aria-label="Main"></nav></aside>
+<div class="col"><header class="top"><p id="crumb"></p>
+<button class="find" type="button" data-act="find" aria-label="Search, Control K"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span>Search suppliers, brands</span><kbd>Ctrl K</kbd></button>
 <button class="icon-btn" id="theme" type="button" aria-label="Switch light or dark mode"></button></header>
-<main id="main" tabindex="-1"><p class="loading">Loading…</p></main>
+<div id="banner" aria-live="polite"></div>
+<main id="main" tabindex="-1"><p class="loading">Loading…</p></main></div>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <canvas id="confetti" aria-hidden="true"></canvas>

@@ -37,7 +37,7 @@ export function dinoRunner(el) {
     raf = requestAnimationFrame(frame); const dt = Math.min(0.034, (t - last) / 1000 || 0); last = t;
     if (st.on) {
       st.d += dt * st.sp; st.sp += dt * 7; st.y = Math.max(0, st.y + st.v * dt); st.v = st.y > 0 ? st.v - 1900 * dt : 0;
-      st.gap -= dt; if (st.gap < 0) { const h = 26 + Math.random() * 26; st.ob.push({ x: 740, w: 18 + Math.random() * 20, h, c: ['#1b6fb0', '#0b7a55', '#c4321f', '#d99a10'][Math.floor(Math.random() * 4)] }); st.gap = 0.85 + Math.random() * 0.9; }
+      st.gap -= dt; if (st.gap < 0) { const h = 26 + Math.random() * 26; st.ob.push({ x: 740, w: 18 + Math.random() * 20, h, c: ['#7c3aed', '#0c8a5e', '#c02886', '#c97a05'][Math.floor(Math.random() * 4)] }); st.gap = 0.85 + Math.random() * 0.9; }
       for (const o of st.ob) o.x -= st.sp * dt; st.ob = st.ob.filter(o => o.x > -50);
       if (st.ob.some(o => o.x < 92 && o.x + o.w > 62 && st.y < o.h - 5)) { st.on = false; st.over = true; const s = Math.floor(st.d / 12); if (s > best) { best = s; mem.set('dino', s); } }
     }
@@ -56,6 +56,6 @@ export function dinoRunner(el) {
 export function confetti() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const c = document.getElementById('confetti'), x = c.getContext('2d'); c.width = innerWidth; c.height = innerHeight; c.style.display = 'block';
-  const C = ['#1b6fb0', '#0b7a55', '#c4321f', '#f4b223', '#f26a1b'], P = Array.from({ length: 150 }, () => ({ x: innerWidth / 2 + (Math.random() - .5) * 260, y: innerHeight * .28, vx: (Math.random() - .5) * 900, vy: -Math.random() * 720 - 60, r: Math.random() * 6, s: 5 + Math.random() * 7, c: C[Math.floor(Math.random() * 5)] }));
+  const C = ['#7c3aed', '#12a06e', '#c02886', '#f7ab2e', '#ff7a1f'], P = Array.from({ length: 150 }, () => ({ x: innerWidth / 2 + (Math.random() - .5) * 260, y: innerHeight * .28, vx: (Math.random() - .5) * 900, vy: -Math.random() * 720 - 60, r: Math.random() * 6, s: 5 + Math.random() * 7, c: C[Math.floor(Math.random() * 5)] }));
   const t0 = performance.now(); let l = t0; const f = t => { const d = Math.min(.034, (t - l) / 1000); l = t; x.clearRect(0, 0, c.width, c.height); for (const p of P) { p.vy += 1050 * d; p.vx *= .985; p.x += p.vx * d; p.y += p.vy * d; p.r += d * 7; x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.fillStyle = p.c; x.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); x.restore(); } if (t - t0 < 2800) requestAnimationFrame(f); else c.style.display = 'none'; }; requestAnimationFrame(f);
 }
