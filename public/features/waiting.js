@@ -1,4 +1,4 @@
-import { html, $, main, dlg, api, toast, date, TONE, jobs, refresh, route, go, ui, draft, ask, setJobs } from '../core.js';
+import { html, meta, $, main, dlg, api, toast, date, TONE, jobs, refresh, route, go, ui, draft, ask, setJobs } from '../core.js';
 import { ticTacToe, dinoRunner, confetti } from '../games.js';
 
 let tick = null, stopGame = null, game = 'ttt', finished = null, pending = null;
@@ -22,14 +22,15 @@ export function banner() {
     : r.length && page !== 'waiting' ? r.map(j => html`<div class="jobbar"><i class="pulse"></i><strong>${j.type === 'scan' ? 'Screening' : 'Validating'} ${j.name}</strong><span>${j.stages[j.stage] || 'Finishing'}</span><a class="btn sm" href="#/waiting/${j.id}">Play while you wait</a></div>`).join('') : '';
 }
 export async function poll() {
-  clearTimeout(tick); try { setJobs(await api('/jobs')); } catch { tick = setTimeout(poll, 4000); return; }
+  clearTimeout(tick); if (document.hidden && !running().length) { tick = setTimeout(poll, meta.poll.idle); return; } // nothing to watch in a background tab
+  try { setJobs(await api('/jobs')); } catch { tick = setTimeout(poll, 4000); return; }
   for (const j of jobs) if (['done', 'error'].includes(j.status) && !seenJobs.has(j.id)) {
     markSeen(j.id); const [page, id] = route(), here = page === 'waiting' && id === j.id; closeGames(); finished = j; await refresh();
     if (j.status === 'done') { confetti(); if (here) { history.replaceState(null, '', reportHash(j)); await ui.render(); } else if (['history', 'validations'].includes(page)) ui.render(); else if (['supplier', 'validation'].includes(page) && id === j.result.id) ui.render(); }
     else if (here) { history.replaceState(null, '', j.type === 'scan' ? '#/screen' : '#/validate'); await ui.render(); }
   }
   const [page, id] = route(); if (page === 'waiting') { const j = jobs.find(x => x.id === id); if (j?.status === 'running' && $('#stages')) { $('#stages').innerHTML = html`${stageList(j)}`; $('#detail').textContent = j.detail; $('#bay')?.style.setProperty('--at', at(j)); } }
-  banner(); tick = setTimeout(poll, running().length ? 1200 : 10000);
+  banner(); tick = setTimeout(poll, running().length ? meta.poll.busy : meta.poll.idle);
 }
 setInterval(() => { const [p, id] = route(), j = p === 'waiting' && jobs.find(x => x.id === id); if (j?.status === 'running' && $('#timer')) $('#timer').textContent = clock(Date.now() - j.startedAt); }, 500);
 

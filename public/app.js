@@ -10,7 +10,13 @@ import * as waiting from './features/waiting.js';
 
 const features = [brands, screening, validation, history, scoring, waiting];
 const panels = { screen: screening.panel, brands: brands.panel, validate: validation.panel };
-const submit = Object.assign({}, ...features.map(f => f.submit)), actions = Object.assign({ close: () => dlg.close() }, ...features.map(f => f.actions));
+const submit = Object.assign({}, ...features.map(f => f.submit)), actions = Object.assign({ close: () => dlg.close(), logout: async () => { await api('/logout', 'POST', {}); location.reload(); } }, ...features.map(f => f.actions));
+submit.login = async f => { await api('/login', 'POST', formData(f)); location.reload(); };
+// Shown until the server confirms a session. Signing in reloads the page.
+function showLogin() {
+  document.body.dataset.page = 'login'; $('#nav').innerHTML = ''; $('#banner').innerHTML = '';
+  main.innerHTML = html`<section class="card login"><h1>Sign in</h1><p class="mute">Enter the username and password for this app.</p><form class="stack" data-form="login"><label class="f">Username<input name="username" autocomplete="username" required></label><label class="f">Password<input name="password" type="password" autocomplete="current-password" required></label><p class="err" role="alert" hidden></p><button class="btn main">Sign in</button></form></section>`;
+}
 let seq = 0, shown = '';
 
 function home(tab) {
@@ -27,6 +33,7 @@ function home(tab) {
 
 // ---------- render
 async function render() {
+  if (!meta) return showLogin(); // no session yet: show the sign-in form, not the pages
   const my = ++seq, [page, id, tab] = route(); let out;
   try {
     if (panels[page]) out = home(page); else if (page === 'history') out = history.historyView(); else if (page === 'validations') out = validation.validationsView(); else if (page === 'scoring') out = scoring.scoringView();
@@ -36,7 +43,7 @@ async function render() {
   if (my !== seq) return; waiting.endGame();
   // Entrance motion plays when you arrive at a page, not each time you switch a tab inside it
   const key = page + (id || ''); document.body.classList.toggle('arrive', key !== shown && !(panels[page] && panels[shown])); shown = key; document.body.dataset.page = panels[page] ? 'home' : page; main.innerHTML = out;
-  $('#nav').innerHTML = html`${[['screen', 'Home', ['screen', 'brands', 'validate', 'waiting']], ['history', 'History', ['history', 'supplier']], ['validations', 'Validations', ['validations', 'validation']], ['scoring', 'Scoring & credibility', ['scoring']]].map(([h, n, on]) => html`<a class="pill" href="#/${h}" ${on.includes(page) ? 'aria-current=page' : ''}>${n}</a>`)}`;
+  $('#nav').innerHTML = html`${[['screen', 'Home', ['screen', 'brands', 'validate', 'waiting']], ['history', 'History', ['history', 'supplier']], ['validations', 'Validations', ['validations', 'validation']], ['scoring', 'Scoring & credibility', ['scoring']]].map(([h, n, on]) => html`<a class="pill" href="#/${h}" ${on.includes(page) ? 'aria-current=page' : ''}>${n}</a>`)}<button class="pill" type="button" data-act="logout">Sign out</button>`;
   if (page === 'waiting') waiting.mountGame(); waiting.banner();
 }
 let lastPage = '';
@@ -58,5 +65,5 @@ for (const ev of ['dragover', 'dragleave', 'drop']) document.addEventListener(ev
 const dark = () => (document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark', themeIcon = () => { $('#theme').innerHTML = icon(dark() ? 'sun' : 'moon'); };
 $('#theme').addEventListener('click', () => { const t = dark() ? 'light' : 'dark'; document.documentElement.dataset.theme = t; try { localStorage.setItem('theme', t); } catch { /* storage off */ } themeIcon(); });
 
-try { setMeta(await api('/meta')); await refresh(); setJobs(await api('/jobs')); jobs.filter(j => j.status !== 'running').forEach(j => waiting.markSeen(j.id)); lastPage = route().slice(0, 2).join(''); themeIcon(); await render(); waiting.poll(); }
-catch (e) { main.innerHTML = html`<div class="card empty"><h2>The app could not load</h2><p>${e.message}</p></div>`; }
+try { if (!(await api('/session')).signedIn) throw new Error('Please sign in'); const [m, j] = await Promise.all([api('/meta'), api('/jobs'), refresh()]); setMeta(m); setJobs(j); jobs.filter(j => j.status !== 'running').forEach(j => waiting.markSeen(j.id)); lastPage = route().slice(0, 2).join(''); themeIcon(); await render(); waiting.poll(); }
+catch (e) { if (e.message === 'Please sign in') showLogin(); else main.innerHTML = html`<div class="card empty"><h2>The app could not load</h2><p>${e.message}</p></div>`; }

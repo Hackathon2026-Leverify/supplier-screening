@@ -9,6 +9,7 @@ export const html = (s, ...v) => new Safe(s.reduce((a, x, i) => a + x + (i < v.l
 export const $ = (s, r = document) => r.querySelector(s), main = $('#main'), dlg = $('#dlg');
 export async function api(path, method = 'GET', body) {
   let r; try { r = await fetch('/api' + path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body && JSON.stringify(body) }); } catch { throw new Error('The app server is not responding. Check that it is still running.'); }
+  if (r.status === 401 && path !== '/login') location.reload(); // session ended: the page shows the sign-in form
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Request failed'); return j;
 }
 let toastT; export const toast = m => { $('#toast').innerHTML = html`<div>${m}</div>`; clearTimeout(toastT); toastT = setTimeout(() => { $('#toast').innerHTML = ''; }, 4200); };

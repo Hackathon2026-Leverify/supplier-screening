@@ -1,9 +1,18 @@
+// The saved data. On your computer it is one JSON file; on Netlify it lives in Netlify Blobs (shared/netlify.js).
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { DEFAULT_SETTINGS } from '../features/screening/scoring.js';
 import { SEED_BRANDS } from './knowledge.js';
 
-const fresh = () => ({ version: 1, settings: structuredClone(DEFAULT_SETTINGS), wanted: SEED_BRANDS.map(name => ({ name, source: 'Seed list' })), suppliers: {}, validations: {} });
+export const fresh = () => ({ version: 1, settings: structuredClone(DEFAULT_SETTINGS), wanted: SEED_BRANDS.map(name => ({ name, source: 'Seed list' })), suppliers: {}, validations: {} });
+
+/** Someone else saved between our read and our write. Read again and redo the change. */
+export class Conflict extends Error { constructor() { super('The data changed at the same moment. Please try again.'); this.code = 409; } }
+/** Runs fn({db, save}) on up-to-date data, starting over when another save got there first. */
+export async function withStore(open, fn, tries = 8) {
+  for (let i = 1; ; i++) try { return await fn(await open()); } catch (e) { if (!(e instanceof Conflict) || i >= tries) throw e; await new Promise(r => setTimeout(r, Math.random() * 80 * i)); }
+}
+
 export async function openStore(file) {
   let db;
   try { db = { ...fresh(), ...JSON.parse(await fs.readFile(file, 'utf8')) }; }
